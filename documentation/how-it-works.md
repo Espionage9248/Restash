@@ -26,7 +26,7 @@ the narration.
   binge quietly rotates the feed toward everything else and recovers within days once you stop.
 - **Serendipity.** A tiny deterministic daily jitter breaks ties (stable all day, different
   tomorrow), and a few low-confidence "wildcards" are promoted into the upper band to keep the model
-  learning.
+  learning. Scenes in cooldown are never picked, and a wildcard doesn't raise its performers' scores.
 - **Normalise.** Rank everything and map to 0–100 by percentile (ties share the average rank, which
   is what makes two same-day runs reproducible).
 - **Performers** are scored from their best (shrinkage-adjusted) scenes, their own affinity, their
