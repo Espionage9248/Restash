@@ -170,10 +170,12 @@ def satiation_multiplier(share: float, cfg: Settings) -> float:
 def trailing_category_shares(scenes: list[models.SceneData], now: datetime,
                              cfg: Settings, attr: str) -> dict[str, float]:
     """Share of total (undecayed, positive) event value over the trailing window,
-    per category id found in scene.<attr> (a list of ids)."""
+    per category id found in scene.<attr> (a list of ids). The total is padded with
+    `satiation_min_scenes` average scenes, so one watch in a quiet week isn't a binge."""
     window = cfg.satiation_window_days
     per_cat: dict[str, float] = {}
     total = 0.0
+    n_recent = 0
     for scene in scenes:
         recent_value = sum(
             e.value for e in extract_events(scene, cfg)
@@ -182,23 +184,27 @@ def trailing_category_shares(scenes: list[models.SceneData], now: datetime,
         if recent_value <= 0:
             continue
         total += recent_value
+        n_recent += 1
         for cat_id in getattr(scene, attr):
             per_cat[cat_id] = per_cat.get(cat_id, 0.0) + recent_value
     if total <= 0:
         return {}
+    total *= 1.0 + cfg.satiation_min_scenes / n_recent
     return {k: v / total for k, v in per_cat.items()}
 
 
 def apply_satiation(affinities: dict[str, dict], scenes: list[models.SceneData],
                     now: datetime, cfg: Settings) -> dict[str, dict]:
-    """D2: multiply each performer/tag affinity by its trailing-window satiation
-    multiplier (mutates and returns `affinities`)."""
+    """D2: multiply each liked performer/tag affinity by its trailing-window satiation
+    multiplier (mutates and returns `affinities`). Negative ones are left alone: damping
+    them would raise them."""
     for cls, attr in (("performers", "performer_ids"), ("tags", "tag_ids")):
         if cls not in affinities:
             continue
         shares = trailing_category_shares(scenes, now, cfg, attr)
-        for key in affinities[cls]:
-            affinities[cls][key] *= satiation_multiplier(shares.get(key, 0.0), cfg)
+        for key, value in affinities[cls].items():
+            if value > 0:
+                affinities[cls][key] = value * satiation_multiplier(shares.get(key, 0.0), cfg)
     return affinities
 
 
@@ -238,7 +244,9 @@ def duration_sweet_spot(scenes: list[models.SceneData]) -> tuple[float | None, f
         return None, None
     median = statistics.median(durs)
     mad = statistics.median([abs(d - median) for d in durs])
-    scale = mad * 1.4826 + 1e-9   # MAD→σ-equivalent, avoid /0
+    # MAD→σ-equivalent; at least 10% of the median, or near-equal durations would make
+    # the sweet spot a spike
+    scale = max(mad * 1.4826, 0.1 * median)
     return median, scale
 
 
@@ -319,7 +327,11 @@ def scene_base(scene: models.SceneData, aff: dict[str, dict],
     # the taste-model half-life used in build_affinities, so rediscovery can resurface.
     dsum = decayed_event_sum(events, now, cfg.direct_half_life_days)
     direct = math.tanh(dsum / cfg.direct_scale)
-    confidence = min(1.0, ne / cfg.confidence_events)
+    # Confidence fades with the evidence behind it, so an old favorite falls back to its
+    # ingredients instead of being held down by faded direct evidence.
+    fresh_events = sum(decay_weight(age_days(e.timestamp, now), cfg.direct_half_life_days)
+                       for e in events if e.kind in ("play", "o"))
+    confidence = min(1.0, fresh_events / cfg.confidence_events)
     base = confidence * direct + (1.0 - confidence) * ingredients
 
     rating_prior = 0.0
@@ -362,7 +374,10 @@ def finalize_from_base(scene_id: str, base: float, n_events: int,
     else:
         d = age_days(last_engagement, now) if last_engagement else cfg.rediscovery_max_days
         f = freshness(d, cfg)
-        final = base + f * abs(base) * cfg.fresh_weight
+        # D24: cooldown pulls toward the bottom of the [-1, 1] scale, not toward 0, which
+        # is an average score; rediscovery still scales with the base itself.
+        reach = abs(base) if f >= 0 else max(base + 1.0, 0.0)
+        final = base + f * reach * cfg.fresh_weight
         extra["fresh"] = f
         extra["fresh_d"] = d
         extra["novelty"] = 0.0
@@ -519,7 +534,7 @@ def score_performers(performers: list[models.PerformerData],
         # term: freshness on performer's own last engagement → [0,1]
         last = _perf_last_engagement(their)
         d = age_days(last, now) if last else cfg.rediscovery_max_days
-        term_fresh = (freshness(d, cfg) + 0.9) / 1.15
+        term_fresh = (freshness(d, cfg) + 0.9) / (0.9 + cfg.rediscovery_bonus)
         # term: unwatched supply × affinity → [0,1]
         if their:
             unwatched = sum(1 for s in their if s.play_count == 0) / len(their)
@@ -531,7 +546,8 @@ def score_performers(performers: list[models.PerformerData],
             perf_lib_age = age_days(min(s.created_at for s in their), now)
         else:
             perf_lib_age = age_days(p.created_at, now)
-        term_novelty = clamp(novelty(perf_lib_age, cfg), 0.0, 1.0) * term_affinity
+        recency = clamp(0.5 ** (perf_lib_age / cfg.novelty_half_life_days), 0.0, 1.0)
+        term_novelty = recency * term_affinity
 
         pre[p.id] = {"scenes_raw": term_scenes_raw, "n_scene_vals": len(scene_vals),
                      "affinity": term_affinity, "fresh": term_fresh, "fresh_d": d,

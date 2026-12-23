@@ -40,6 +40,7 @@ class Settings:
     satiation_threshold: float = 0.25
     satiation_floor: float = 0.3
     satiation_window_days: float = 7.0
+    satiation_min_scenes: float = 3.0  # quiet weeks: count this many unrelated scenes too
     jitter_amplitude: float = 0.06
     wildcard_low_conf_max_events: int = 1
     wildcard_band_low: float = 85.0

@@ -13,7 +13,7 @@ optional, reversible mirror exists if you want it (see the
 
 📖 **Full documentation: <https://espionage9248.github.io/Restash/>**
 
-> **Status:** 0.4.0. The scoring engine, the write path (`Recompute All`,
+> **Status:** 0.4.1. The scoring engine, the write path (`Recompute All`,
 > `Clear Restash Data`), and `Quick Refresh` (a fast daily re-score from a cached taste
 > model) are complete and validated end-to-end against a real ~5,900-scene library. The
 > optional `rating100` mirror (with **Backup/Restore Ratings**) and the manual-rating taste
@@ -268,15 +268,16 @@ The maths stays exactly as implemented; this is just the narration.
 - **Scene base.** A blend of top performer affinities, rarer-tag-weighted tag affinities,
   studio affinity, and a quality prior (resolution, a learned duration "sweet spot",
   marker density, organised flag). Scenes you *have* watched blend in their own direct
-  evidence, weighted by how much history they have.
+  evidence, weighted by how much recent history they have.
 - **Freshness.** From days since you last engaged: buried for the first couple of days,
   recovering across the cooldown window, then a rediscovery bonus that peaks months out.
   Never-watched scenes instead get a **novelty** boost that fades over their first month.
   *(0.1.0 detail D13: a scene's own evidence decays on a slower 365-day clock than the
   90-day taste clock, so genuine old favourites actually climb back instead of fading.)*
-- **Satiation.** A category over ~25% of the last week's activity is damped (down to a
-  floor), so a binge quietly rotates the feed toward everything else and recovers within
-  days once you stop.
+- **Satiation.** A performer or tag you like is damped (down to a floor) when it takes up
+  more than ~25% of the last week's activity, so a binge quietly rotates the feed toward
+  everything else and recovers within days once you stop. A single watch in a quiet week
+  doesn't count as a binge.
 - **Serendipity.** A tiny deterministic daily jitter breaks ties (stable all day, different
   tomorrow), and a few low-confidence "wildcards" are promoted into the upper band to keep
   the model learning. Scenes in cooldown are never picked, and a wildcard doesn't raise its
