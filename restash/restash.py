@@ -314,7 +314,11 @@ def _run_refresh(stash, settings: config.Settings) -> int:
                                                   now, date_seed)
     log.progress(0.65)
 
-    performers = stash_io.fetch_performers(stash)
+    # The light scene read carries no tags, so a newly excluded SCENE drops out at the
+    # next full recompute; performers are read in full, so honour the tag right away.
+    all_performers = stash_io.fetch_performers(stash)
+    exclude_id = stash_io.resolve_tag_id(stash, settings.exclude_tag_name)
+    _, performers = stash_io.filter_excluded([], all_performers, exclude_id)
     aff = {"performers": st["affinities"].get("performers", {})}
     stand_ins = _scene_standins(corpus, light_by_id)
     performer_scores = algorithm.score_performers(performers, stand_ins, scene_scores,
@@ -324,11 +328,11 @@ def _run_refresh(stash, settings: config.Settings) -> int:
     existing_scene_cf = {sid: light_by_id[sid]["custom_fields"] for sid in scene_scores}
     existing_perf_cf = {p.id: p.custom_fields for p in performers}
     if settings.mirror_to_rating100:
-        # Back up ALL light scenes' ratings; pass current_ratings only for the scored subset.
+        # Back up ALL ratings, excluded entities included; pass current_ratings only for the scored subset.
         _ensure_rating_backup(
             {sid: light_by_id[sid].get("rating100") for sid in light_by_id
              if light_by_id[sid].get("rating100") is not None},
-            {p.id: p.rating100 for p in performers if p.rating100 is not None})
+            {p.id: p.rating100 for p in all_performers if p.rating100 is not None})
         scene_kw = {"current_ratings": {sid: light_by_id[sid].get("rating100")
                                         for sid in scene_scores}}
         perf_kw = {"current_ratings": {p.id: p.rating100 for p in performers}}

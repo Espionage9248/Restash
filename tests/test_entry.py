@@ -272,6 +272,8 @@ def test_run_refresh_writes_from_cache(monkeypatch):
         utcnow=entry.stash_io.utcnow,
         fetch_scenes_light=lambda s: light,
         fetch_performers=lambda s: [],
+        resolve_tag_id=lambda s, name: None,
+        filter_excluded=entry.stash_io.filter_excluded,
         _parse_dt=entry.stash_io._parse_dt)
     Score = lambda: types.SimpleNamespace(restash_score=50)
     fake_algo = types.SimpleNamespace(
@@ -315,6 +317,8 @@ def test_run_refresh_mirror_autobackups_and_passes_current_ratings(monkeypatch):
         utcnow=entry.stash_io.utcnow,
         fetch_scenes_light=lambda s: light,
         fetch_performers=lambda s: [],
+        resolve_tag_id=lambda s, name: None,
+        filter_excluded=entry.stash_io.filter_excluded,
         _parse_dt=entry.stash_io._parse_dt)
     Score = lambda: types.SimpleNamespace(restash_score=50)
     fake_algo = types.SimpleNamespace(
@@ -344,6 +348,38 @@ def test_run_refresh_mirror_autobackups_and_passes_current_ratings(monkeypatch):
     assert backup_calls["scenes"] == {"1": 95, "3": 60}
     # current_ratings is keyed by the scored subset only ({"1","2"}), not "3"
     assert seen["scene"] == {"1": 95, "2": None}
+
+
+def test_run_refresh_drops_excluded_performers(monkeypatch):
+    """A performer carrying the exclude tag must not be scored by Quick Refresh, but
+    their native rating still belongs in the pre-mirror safety backup."""
+    import types
+    fake_state = types.SimpleNamespace(
+        default_state_path=lambda: "/tmp/x.json",
+        load_state=lambda p: {"scenes": {}, "affinities": {"performers": {}}},
+        is_valid=lambda st, cfg: (True, "ok"))
+    perf = lambda pid, tags, rating: types.SimpleNamespace(
+        id=pid, tag_ids=tags, rating100=rating, custom_fields={}, favorite=False)
+    kept, excluded = perf("1", [], 70), perf("2", ["99"], 40)
+    monkeypatch.setattr(entry, "state", fake_state)
+    monkeypatch.setattr(entry.stash_io, "fetch_scenes_light", lambda s: [])
+    monkeypatch.setattr(entry.stash_io, "fetch_performers", lambda s: [kept, excluded])
+    monkeypatch.setattr(entry.stash_io, "resolve_tag_id", lambda s, name: "99")
+    scored, backup, ratings = [], {}, {}
+    monkeypatch.setattr(entry.algorithm, "score_performers",
+                        lambda performers, *a, **k: scored.extend(p.id for p in performers) or {})
+    monkeypatch.setattr(entry, "_ensure_rating_backup",
+                        lambda scenes, performers: backup.update(performers))
+
+    def fake_write_scores(stash, entity, *a, current_ratings=None, **k):
+        ratings[entity] = current_ratings
+        return {"written": 0, "skipped": 0, "would_write": 0, "failed": 0}
+    monkeypatch.setattr(entry.writer, "write_scores", fake_write_scores)
+
+    assert entry._run_refresh("STASH", config.Settings(mirror_to_rating100=True)) == 0
+    assert scored == ["1"]
+    assert ratings["performer"] == {"1": 70}
+    assert backup == {"1": 70, "2": 40}
 
 
 def test_run_dispatches_backup_ratings(monkeypatch):
