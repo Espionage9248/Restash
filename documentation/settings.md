@@ -12,6 +12,7 @@ Exposed under **Settings → Plugins → Restash**. Defaults match the spec.
 | Also mirror score to rating100 (destructive) | `false` | If on, each entity's score is **also** written to native `rating100` (enables the in-app *Rating, descending* sort). **Overwrites manual ratings** — a backup is auto-created first; revert with **Restore Ratings**. |
 | Exclusion tag name | `[Restash: Exclude]` | Entities with this tag are dropped from scoring entirely; any existing `restash_*` keys on them are removed. Run **Recompute All** after you tag a scene: Quick Refresh doesn't read scene tags, so it keeps scoring the scene until then. |
 | Only score organized scenes | `false` | If on, scenes that aren't marked **Organized** in Stash are dropped from scoring and from the taste model, and any existing `restash_*` keys on them are removed. Use it to leave out scenes that don't have metadata yet. Run **Recompute All** after you change which scenes are organized. |
+| Fresh page default minimum | `95` | Score threshold the [Fresh page](usage.md#the-fresh-page) starts with (1–100). |
 
 Operational knobs (batch size, retry/backoff, the subset-first write cap) are tuned for safe
 defaults and set programmatically rather than through the UI.

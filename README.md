@@ -13,7 +13,7 @@ optional, reversible mirror exists if you want it (see the
 
 📖 **Full documentation: <https://espionage9248.github.io/Restash/>**
 
-> **Status:** 0.4.1. The scoring engine, the write path (`Recompute All`,
+> **Status:** 0.5.0. The scoring engine, the write path (`Recompute All`,
 > `Clear Restash Data`), and `Quick Refresh` (a fast daily re-score from a cached taste
 > model) are complete and validated end-to-end against a real ~5,900-scene library. The
 > optional `rating100` mirror (with **Backup/Restore Ratings**) and the manual-rating taste
@@ -67,7 +67,8 @@ custom fields are preserved):
   (v0.30+). Restash probes the schema on startup and fails with a clear message if your
   build is too old.
 - **Stash v0.32.0 or later is recommended.** Scoring works on earlier versions, but
-  filtering *scenes* by score in the Stash UI needs v0.32.0. Tested with **Stash v0.32.1**.
+  the Fresh page and filtering *scenes* by score in the Stash UI need v0.32.0. Tested with
+  **Stash v0.32.1**.
 - **Python 3.11+** available to the Stash host (this is what runs the plugin).
 - **[`stashapp-tools`](https://pypi.org/project/stashapp-tools/)** (`stashapi`) ≥ 0.2.58,
   installed for that same Python.
@@ -170,7 +171,9 @@ In Stash v0.32.0 or later, filter scenes or performers by score in the UI:
 Scores are percentile ranks, so `restash_score` greater than 90 is roughly the top 10% of
 your library.
 
-Stash filters by custom field, but it can't *sort* by one. To see results in score order,
+Stash filters by custom field, but it can't *sort* by one. To see scenes in score order,
+select **Fresh** in the navigation menu, which opens
+[the Fresh page](https://espionage9248.github.io/Restash/usage/#the-fresh-page). You can also
 turn on the [rating100 mirror](https://espionage9248.github.io/Restash/usage/#mirroring-to-rating100)
 or sort client-side through the API. For API examples, see
 [Reading the scores](https://espionage9248.github.io/Restash/reading-scores/).
@@ -236,6 +239,7 @@ Exposed under **Settings → Plugins → Restash**. Defaults match the spec.
 | Also mirror score to rating100 (destructive) | `false` | If on, each entity's score is **also** written to native `rating100` (enables the in-app *Rating, descending* sort). **Overwrites manual ratings** — a backup is auto-created first; revert with **Restore Ratings**. |
 | Exclusion tag name | `[Restash: Exclude]` | Entities with this tag are dropped from scoring entirely; any existing `restash_*` keys on them are removed. |
 | Only score organized scenes | `false` | If on, scenes that aren't marked **Organized** in Stash are dropped from scoring and from the taste model, and any existing `restash_*` keys on them are removed. Use it to leave out scenes that don't have metadata yet. Run **Recompute All** after you change which scenes are organized. |
+| Fresh page default minimum | `95` | Score threshold the [Fresh page](https://espionage9248.github.io/Restash/usage/#the-fresh-page) starts with (1–100). |
 
 Operational knobs (batch size, retry/backoff, the subset-first write cap) are tuned for
 safe defaults and set programmatically rather than through the UI.

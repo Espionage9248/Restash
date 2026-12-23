@@ -25,6 +25,7 @@ condition, such as a tag or a duration.
     Stash can filter by custom field, but it can't sort by one. A filtered page keeps whichever sort
     order you selected. To see results in score order, do one of the following:
 
+    - For scenes, select **Fresh** in the navigation menu. See [The Fresh page](usage.md#the-fresh-page).
     - Turn on the **rating100 mirror** (see [Settings](settings.md)) and sort by *Rating*,
       descending. The mirror overwrites your manual ratings, so read
       [Mirroring to rating100](usage.md#mirroring-to-rating100) first.
