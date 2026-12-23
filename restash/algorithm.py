@@ -534,7 +534,7 @@ def score_performers(performers: list[models.PerformerData],
         # term: freshness on performer's own last engagement → [0,1]
         last = _perf_last_engagement(their)
         d = age_days(last, now) if last else cfg.rediscovery_max_days
-        term_fresh = (freshness(d, cfg) + 0.9) / 1.15
+        term_fresh = (freshness(d, cfg) + 0.9) / (0.9 + cfg.rediscovery_bonus)
         # term: unwatched supply × affinity → [0,1]
         if their:
             unwatched = sum(1 for s in their if s.play_count == 0) / len(their)
@@ -546,7 +546,8 @@ def score_performers(performers: list[models.PerformerData],
             perf_lib_age = age_days(min(s.created_at for s in their), now)
         else:
             perf_lib_age = age_days(p.created_at, now)
-        term_novelty = clamp(novelty(perf_lib_age, cfg), 0.0, 1.0) * term_affinity
+        recency = clamp(0.5 ** (perf_lib_age / cfg.novelty_half_life_days), 0.0, 1.0)
+        term_novelty = recency * term_affinity
 
         pre[p.id] = {"scenes_raw": term_scenes_raw, "n_scene_vals": len(scene_vals),
                      "affinity": term_affinity, "fresh": term_fresh, "fresh_d": d,

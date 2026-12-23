@@ -380,6 +380,18 @@ def test_score_performers_ranks_and_uses_best_scenes():
     assert ps["good"].restash_score >= ps["meh"].restash_score
     assert all(1 <= p.restash_score <= 100 for p in ps.values())
 
+def test_performer_fresh_and_novelty_terms_span_zero_to_one():
+    # D1: every performer sub-term is on [0,1] before weighting.
+    cfg = Settings()
+    scenes = [_scene(id="new", performer_ids=["new"], created_at=NOW),
+              _scene(id="old", performer_ids=["old"], created_at=days_ago(2000))]
+    ss = alg.score_scenes(scenes, cfg, NOW, "2026-06-05")
+    aff = {"performers": {"new": 1.0, "old": 1.0}, "tags": {}, "studios": {}}
+    ps = alg.score_performers([_perf(id="new"), _perf(id="old")], scenes, ss, aff, cfg, NOW)
+    assert ps["old"].components["fresh"] == pytest.approx(1.0)      # full rediscovery
+    assert ps["new"].components["novelty"] == pytest.approx(1.0)    # added today
+    assert ps["old"].components["novelty"] == pytest.approx(0.0, abs=1e-6)
+
 def test_favorite_floor_at_60th_percentile():
     cfg = Settings()
     scenes = [_scene(id=f"s{i}", performer_ids=[f"p{i}"]) for i in range(10)]
