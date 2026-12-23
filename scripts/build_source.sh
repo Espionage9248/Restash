@@ -33,6 +33,8 @@ rm -f "$zipfile"   # zip appends to an existing archive; start clean
 # Zip the plugin contents, excluding runtime state, caches, and OS cruft.
 ( cd "$PLUGIN_DIR" && zip -r "$zipfile" . \
     -x 'restash_state.json' \
+    -x 'restash_dry_run.txt' \
+    -x 'restash_ratings_backup*.json' \
     -x '*.pyc' \
     -x '__pycache__/*' -x '*/__pycache__/*' \
     -x '.DS_Store' -x '*/.DS_Store' >/dev/null )
