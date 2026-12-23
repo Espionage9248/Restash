@@ -9,6 +9,12 @@ def test_fingerprint_changes_on_base_affecting_setting():
     assert a != b
 
 
+def test_only_organized_changes_fingerprint():
+    # Toggling it changes which scenes are scored, so Quick Refresh must rebuild.
+    assert (state.settings_fingerprint(config.Settings())
+            != state.settings_fingerprint(config.Settings(only_organized=True)))
+
+
 def test_fingerprint_stable_on_freshness_only_setting():
     a = state.settings_fingerprint(config.Settings())
     b = state.settings_fingerprint(config.Settings(jitter_amplitude=0.5,

@@ -93,9 +93,10 @@ def _run_dry(stash, settings: config.Settings) -> int:
     log.progress(0.60)
 
     exclude_id = stash_io.resolve_tag_id(stash, settings.exclude_tag_name)
-    scenes, performers = stash_io.filter_excluded(scenes, performers, exclude_id)
+    scenes, performers = stash_io.filter_excluded(scenes, performers, exclude_id,
+                                                  only_organized=settings.only_organized)
     log.info(f"Restash: scoring {len(scenes)} scenes / {len(performers)} performers "
-             f"(exclude tag id={exclude_id}).")
+             f"(exclude tag id={exclude_id}, only organized={settings.only_organized}).")
 
     favorites = {p.id for p in performers if p.favorite}
     scene_ratings, perf_ratings = _manual_ratings(
@@ -149,11 +150,13 @@ def _run_full(stash, settings: config.Settings) -> int:
     log.progress(0.45)
 
     exclude_id = stash_io.resolve_tag_id(stash, settings.exclude_tag_name)
-    kept_scenes, kept_performers = stash_io.filter_excluded(scenes, performers, exclude_id)
+    kept_scenes, kept_performers = stash_io.filter_excluded(
+        scenes, performers, exclude_id, only_organized=settings.only_organized)
     kept_scene_ids = {s.id for s in kept_scenes}
     kept_perf_ids = {p.id for p in kept_performers}
     log.info(f"Restash: scoring {len(kept_scenes)} scenes / {len(kept_performers)} "
-             f"performers (exclude tag id={exclude_id}).")
+             f"performers (exclude tag id={exclude_id}, "
+             f"only organized={settings.only_organized}).")
 
     favorites = {p.id for p in kept_performers if p.favorite}
     scene_ratings, perf_ratings = _manual_ratings(

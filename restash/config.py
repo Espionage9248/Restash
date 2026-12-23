@@ -10,6 +10,7 @@ _PLUGIN_KEY_MAP = {
     "respectManualRatings": "respect_manual_ratings",
     "mirrorToRating100": "mirror_to_rating100",
     "excludeTagName": "exclude_tag_name",
+    "onlyOrganized": "only_organized",
     "dryRun": "dry_run",
 }
 
@@ -23,6 +24,7 @@ class Settings:
     respect_manual_ratings: bool = False
     mirror_to_rating100: bool = False
     exclude_tag_name: str = "[Restash: Exclude]"
+    only_organized: bool = False
     dry_run: bool = True
     # --- algorithm constants (spec §4 defaults), exposed for tuning ---
     o_event_value: float = 4.0

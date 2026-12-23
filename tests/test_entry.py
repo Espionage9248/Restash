@@ -1,4 +1,5 @@
 import types
+import pytest
 import restash as entry
 import config
 
@@ -120,7 +121,7 @@ def test_run_full_targeted_writes_only_named_scenes(monkeypatch):
         fetch_scenes=lambda s: fake_scenes,
         fetch_performers=lambda s: fake_perfs,
         resolve_tag_id=lambda s, n: None,
-        filter_excluded=lambda sc, pf, ex: (sc, pf))
+        filter_excluded=lambda sc, pf, ex, **k: (sc, pf))
     fake_algo = types.SimpleNamespace(
         build_affinities=lambda *a, **k: {},
         score_scenes=lambda *a, **k: {"1": object(), "2": object(), "3": object()},
@@ -156,7 +157,7 @@ def test_run_full_returns_nonzero_when_writes_fail(monkeypatch):
         fetch_scenes=lambda s: [Scene("1"), Scene("2")],
         fetch_performers=lambda s: [],
         resolve_tag_id=lambda s, n: None,
-        filter_excluded=lambda sc, pf, ex: (sc, pf))
+        filter_excluded=lambda sc, pf, ex, **k: (sc, pf))
     fake_algo = types.SimpleNamespace(
         build_affinities=lambda *a, **k: {},
         score_scenes=lambda *a, **k: {"1": object(), "2": object()},
@@ -189,7 +190,7 @@ def test_run_full_persists_cache(monkeypatch):
         fetch_scenes=lambda s: fake_scenes,
         fetch_performers=lambda s: [],
         resolve_tag_id=lambda s, n: None,
-        filter_excluded=lambda sc, pf, ex: (sc, pf))
+        filter_excluded=lambda sc, pf, ex, **k: (sc, pf))
     fake_algo = types.SimpleNamespace(
         build_affinities=lambda *a, **k: {"performers": {"9": 0.4}},
         score_scenes=lambda *a, **k: {"1": Score(0.2, 0), "2": Score(0.3, 5)},
@@ -421,7 +422,7 @@ def test_run_full_mirror_autobackups_and_passes_current_ratings(monkeypatch):
         fetch_scenes=lambda s: fake_scenes,
         fetch_performers=lambda s: [],
         resolve_tag_id=lambda s, n: None,
-        filter_excluded=lambda sc, pf, ex: (sc, pf))
+        filter_excluded=lambda sc, pf, ex, **k: (sc, pf))
     fake_algo = types.SimpleNamespace(
         build_affinities=lambda *a, **k: {},
         score_scenes=lambda *a, **k: {"1": types.SimpleNamespace(restash_score=80),
@@ -465,7 +466,7 @@ def test_run_full_no_mirror_does_not_autobackup(monkeypatch):
         fetch_scenes=lambda s: [Scene("1")],
         fetch_performers=lambda s: [],
         resolve_tag_id=lambda s, n: None,
-        filter_excluded=lambda sc, pf, ex: (sc, pf))
+        filter_excluded=lambda sc, pf, ex, **k: (sc, pf))
     fake_algo = types.SimpleNamespace(
         build_affinities=lambda *a, **k: {},
         score_scenes=lambda *a, **k: {"1": types.SimpleNamespace(restash_score=80)},
@@ -518,3 +519,21 @@ def test_manual_ratings_live_when_mirror_on_but_no_backup(monkeypatch):
     # first mirror run: no backup yet, live field still pristine
     assert entry._manual_ratings(s, live_scene={"1": 80}, live_perf={"9": 50}) \
         == ({"1": 80}, {"9": 50})
+
+
+@pytest.mark.parametrize("runner", ["_run_dry", "_run_full"])
+def test_only_organized_reaches_the_scene_filter(monkeypatch, runner):
+    class Stop(Exception):
+        pass
+    seen = {}
+
+    def fake_filter(scenes, performers, exclude_id, only_organized=False):
+        seen["only_organized"] = only_organized
+        raise Stop
+    monkeypatch.setattr(entry.stash_io, "fetch_scenes", lambda s: [])
+    monkeypatch.setattr(entry.stash_io, "fetch_performers", lambda s: [])
+    monkeypatch.setattr(entry.stash_io, "resolve_tag_id", lambda s, name: None)
+    monkeypatch.setattr(entry.stash_io, "filter_excluded", fake_filter)
+    with pytest.raises(Stop):
+        getattr(entry, runner)("STASH", config.Settings(only_organized=True))
+    assert seen == {"only_organized": True}

@@ -232,14 +232,18 @@ def resolve_tag_id(stash, name: str) -> str | None:
     return None
 
 
-def filter_excluded(scenes, performers, exclude_tag_id: str | None):
+def filter_excluded(scenes, performers, exclude_tag_id: str | None,
+                    only_organized: bool = False):
     """Drop entities carrying the exclude tag (D8 corpus). Also drop scenes with
-    no file. Returns (kept_scenes, kept_performers)."""
+    no file and, if `only_organized`, scenes not marked Organized in Stash.
+    Returns (kept_scenes, kept_performers)."""
     if exclude_tag_id is None:
         kept_scenes = [s for s in scenes if s.has_file]
     else:
         kept_scenes = [s for s in scenes
                        if s.has_file and exclude_tag_id not in s.tag_ids]
+    if only_organized:
+        kept_scenes = [s for s in kept_scenes if s.organized]
     kept_performers = performers
     if exclude_tag_id is not None:
         kept_performers = [p for p in performers if exclude_tag_id not in p.tag_ids]
