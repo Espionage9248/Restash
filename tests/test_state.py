@@ -69,3 +69,10 @@ def test_scene_rating_weight_changes_fingerprint():
     import state
     assert (state.settings_fingerprint(Settings())
             != state.settings_fingerprint(Settings(scene_rating_weight=0.9)))
+
+
+def test_affinity_evidence_k_changes_fingerprint():
+    # Also what retires caches written before D23: Quick Refresh must not reuse their base.
+    from config import Settings
+    assert (state.settings_fingerprint(Settings())
+            != state.settings_fingerprint(Settings(affinity_evidence_k=9.0)))

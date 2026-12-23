@@ -122,41 +122,34 @@ def to_restash_score(percentile: float) -> int:
     return max(1, round(100 * percentile))
 
 
-def affinity_raw(value_sums: dict[str, float],
-                 exposure_counts: dict[str, int]) -> dict[str, float]:
-    """Σ decayed event values / log2(2 + count_of_scenes_with_x) (spec §4.2)."""
+def affinity_lift(value_sums: dict[str, float], exposure_counts: dict[str, int],
+                  typical_value: float, watch_rate: float, k: float) -> dict[str, float]:
+    """D23: log2 of observed vs. expected engagement, i.e. how much more (or less) of x
+    you watch than you would if you picked scenes at random. 0 = no preference.
+
+    Observed is x's event value in units of one typical watched scene (`typical_value`);
+    expected is x's scene count times the share of the library you've watched. `k` is
+    added to both, so an affinity stays near neutral until the evidence outweighs k
+    scenes: neither one lucky watch nor sheer ubiquity can max it out.
+    Returns PRE-tanh values so callers can add priors before squashing."""
+    if typical_value <= 0:
+        return {key: 0.0 for key in value_sums}   # no positive history to learn from
     out = {}
     for key, total in value_sums.items():
-        count = exposure_counts.get(key, 0)
-        out[key] = total / math.log2(2 + count)
+        observed = total / typical_value
+        expected = exposure_counts[key] * watch_rate
+        # repeated abandonments can push `observed` below -k; keep the log defined
+        out[key] = math.log2(max(observed + k, 0.05 * k) / (expected + k))
     return out
 
 
-def _zscores(raw: dict[str, float]) -> dict[str, float]:
-    """Z-score each value across the class; zero variance → all 0.0 (D10 guard).
-    Returns PRE-tanh z-scores so callers can add priors before squashing."""
-    if not raw:
-        return {}
-    vals = list(raw.values())
-    mean = statistics.fmean(vals)
-    stdev = statistics.pstdev(vals)
-    if stdev < 1e-12:
-        return {k: 0.0 for k in raw}
-    return {k: (v - mean) / stdev for k, v in raw.items()}
-
-
-def normalize_affinities(raw: dict[str, float]) -> dict[str, float]:
-    """Z-score across the class, squash with tanh → [-1, 1] (tags/studios path)."""
-    return {k: math.tanh(z) for k, z in _zscores(raw).items()}
-
-
-def apply_performer_priors(zscored: dict[str, float], favorites: set[str],
+def apply_performer_priors(lifts: dict[str, float], favorites: set[str],
                            ratings: dict[str, int], cfg: Settings) -> dict[str, float]:
-    """Take PRE-tanh z-scores, add favorite bonus + manual-rating blend, then squash
+    """Take PRE-tanh lifts, add favorite bonus + manual-rating blend, then squash
     once with tanh. Used for the performer class (priors must precede the squash)."""
     out = {}
-    for key, z in zscored.items():
-        adjusted = z
+    for key, lift in lifts.items():
+        adjusted = lift
         if key in favorites:
             adjusted += cfg.favorite_affinity_bonus
         if key in ratings and ratings[key] is not None:
@@ -257,10 +250,13 @@ def build_affinities(scenes: list[models.SceneData], now: datetime, cfg: Setting
                "studios": ("studio_id", False)}
     value_sums = {c: {} for c in classes}
     exposure = {c: {} for c in classes}
+    watched_sums: list[float] = []
 
     for scene in scenes:
-        dsum = decayed_event_sum(extract_events(scene, cfg), now,
-                                 cfg.taste_half_life_days)
+        events = extract_events(scene, cfg)
+        dsum = decayed_event_sum(events, now, cfg.taste_half_life_days)
+        if events:
+            watched_sums.append(dsum)
         for cls, (attr, is_list) in classes.items():
             ids = getattr(scene, attr)
             ids = ids if is_list else ([ids] if ids else [])
@@ -268,13 +264,16 @@ def build_affinities(scenes: list[models.SceneData], now: datetime, cfg: Setting
                 value_sums[cls][key] = value_sums[cls].get(key, 0.0) + dsum
                 exposure[cls][key] = exposure[cls].get(key, 0) + 1
 
+    typical_value = statistics.fmean(watched_sums) if watched_sums else 0.0
+    watch_rate = len(watched_sums) / len(scenes) if scenes else 0.0
     result: dict[str, dict] = {}
     for cls in classes:
-        zscores = _zscores(affinity_raw(value_sums[cls], exposure[cls]))
+        lifts = affinity_lift(value_sums[cls], exposure[cls], typical_value,
+                              watch_rate, cfg.affinity_evidence_k)
         if cls == "performers":
-            result[cls] = apply_performer_priors(zscores, favorites, ratings, cfg)
+            result[cls] = apply_performer_priors(lifts, favorites, ratings, cfg)
         else:
-            result[cls] = {k: math.tanh(z) for k, z in zscores.items()}
+            result[cls] = {key: math.tanh(lift) for key, lift in lifts.items()}
 
     return apply_satiation(result, scenes, now, cfg)   # D2, performers + tags
 
