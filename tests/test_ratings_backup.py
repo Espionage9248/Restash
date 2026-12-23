@@ -91,6 +91,25 @@ def test_run_backup_collects_and_writes(monkeypatch, tmp_path):
     assert data["scenes"] == {"1": 80} and data["performers"] == {"9": 50}
 
 
+def test_run_backup_refuses_to_replace_originals_while_mirroring(monkeypatch, tmp_path):
+    # With the mirror on, live ratings are Restash's own scores: keep the originals.
+    p = str(tmp_path / "b.json")
+    rb.write_backup(p, scenes={"1": 37}, performers={}, written_at="t", rotate=False)
+    monkeypatch.setattr(rb, "default_backup_path", lambda: p)
+    monkeypatch.setattr(rb, "stash_io", _fake_io([{"id": "1", "rating100": 12}], []))
+    assert rb.run_backup("STASH", config.Settings(mirror_to_rating100=True)) == 1
+    assert rb.load_backup(p)["scenes"] == {"1": 37}
+    assert os.listdir(tmp_path) == ["b.json"]             # nothing rotated away
+
+
+def test_run_backup_allows_the_first_backup_while_mirroring(monkeypatch, tmp_path):
+    p = str(tmp_path / "b.json")
+    monkeypatch.setattr(rb, "default_backup_path", lambda: p)
+    monkeypatch.setattr(rb, "stash_io", _fake_io([{"id": "1", "rating100": 80}], []))
+    assert rb.run_backup("STASH", config.Settings(mirror_to_rating100=True)) == 0
+    assert rb.load_backup(p)["scenes"] == {"1": 80}
+
+
 def test_run_restore_missing_backup_errors(monkeypatch, tmp_path):
     monkeypatch.setattr(rb, "default_backup_path", lambda: str(tmp_path / "nope.json"))
     assert rb.run_restore("STASH", config.Settings()) == 1
