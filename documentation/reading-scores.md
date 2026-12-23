@@ -3,6 +3,11 @@
 `restash_score` is a percentile rank from 1 to 100, so a score greater than 90 is roughly the top
 10% of your library.
 
+It's a daily rank, not a fixed measure of how much you'll like something. A score can change when
+nothing about the scene did, because the rest of the library moved around it, and a few daily
+"wildcards" are placed between 85 and 95 on purpose. `restash_raw` holds the score before ranking and
+wildcards. It's only saved when `restash_score` changes, so it can lag slightly.
+
 ## Filter by score in Stash
 
 You need Stash v0.32.0 or later to filter scenes by score. Performer filters also work on earlier

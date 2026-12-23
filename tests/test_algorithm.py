@@ -264,6 +264,35 @@ def test_wildcards_promote_low_confidence_midpack():
            {s.id for s in again.values() if s.wildcard}
 
 
+def test_wildcards_never_promote_scenes_in_cooldown():
+    # 20 scenes played once yesterday sit in the low-confidence, mid-pack pool, but
+    # they are in cooldown, so no daily seed may lift them into the wildcard band.
+    cfg = Settings(wildcard_percent=100.0)
+    scenes = [_scene(id=f"r{i}", play_history=[days_ago(1)], play_count=1,
+                     play_duration=100.0) for i in range(20)]
+    scenes += [_scene(id=f"n{i}", created_at=days_ago(i * 5 + 1)) for i in range(20)]
+    scenes += [_scene(id=f"lo{i}", play_history=[days_ago(1)], play_count=1,
+                      play_duration=10.0, height=360) for i in range(20)]
+    scores = alg.score_scenes(scenes, cfg, NOW, "2026-06-05")
+    wild = {s.id for s in scores.values() if s.wildcard}
+    assert wild and all(sid.startswith("n") for sid in wild)
+
+def test_wildcard_promotion_does_not_lift_performers():
+    cfg = Settings()
+    scenes = [_scene(id=f"s{i}", performer_ids=[f"p{i}"]) for i in range(3)]
+    performers = [_perf(id=f"p{i}", scene_count=1) for i in range(3)]
+    aff = {"performers": {}, "tags": {}, "studios": {}}
+    def scored(wild):
+        out = {f"s{i}": models.SceneScore(id=f"s{i}", raw=0.0, restash_score=50,
+                                          percentile=0.5, n_events=0, wildcard=False,
+                                          components={}) for i in range(3)}
+        if wild:
+            out["s1"].restash_score, out["s1"].wildcard = 93, True
+        return alg.score_performers(performers, scenes, out, aff, cfg, NOW)
+    assert ({k: p.restash_score for k, p in scored(True).items()}
+            == {k: p.restash_score for k, p in scored(False).items()})
+
+
 def test_last_engagement_uses_last_played_at_when_newer_than_play_history():
     cfg = Settings()
     # play_history is stale (40d) but last_played_at is recent (1d): anchor must be 1d.
