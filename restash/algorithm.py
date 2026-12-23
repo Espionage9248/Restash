@@ -362,7 +362,10 @@ def finalize_from_base(scene_id: str, base: float, n_events: int,
     else:
         d = age_days(last_engagement, now) if last_engagement else cfg.rediscovery_max_days
         f = freshness(d, cfg)
-        final = base + f * abs(base) * cfg.fresh_weight
+        # D24: cooldown pulls toward the bottom of the [-1, 1] scale, not toward 0, which
+        # is an average score; rediscovery still scales with the base itself.
+        reach = abs(base) if f >= 0 else max(base + 1.0, 0.0)
+        final = base + f * reach * cfg.fresh_weight
         extra["fresh"] = f
         extra["fresh_d"] = d
         extra["novelty"] = 0.0

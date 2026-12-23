@@ -489,8 +489,8 @@ def test_rediscovery_resurfaces_old_favorite_above_post_cooldown_level():
                    play_count=1, o_counter=1, play_duration=1500.0, resume_time=1400.0,
                    file_duration=1500.0, performer_ids=["p1"])
         comp = alg.scene_base(s, aff, {}, None, None, cfg, NOW)
-        f = alg.freshness(days, cfg)
-        return comp["base"] + f * abs(comp["base"]) * cfg.fresh_weight
+        return alg.finalize_from_base("x", comp["base"], 2, days_ago(days), NOW, NOW,
+                                      "seed", cfg)[0]
 
     just, post_cooldown, rediscovery = final_at(0), final_at(21), final_at(150)
     assert just < post_cooldown          # buried right after watching
@@ -522,6 +522,20 @@ def test_finalize_from_base_freshness_branch_for_watched():
         now=now, date_seed="2026-06-08", cfg=Settings())
     assert extra["fresh"] == -0.9          # just-watched
     assert extra["novelty"] == 0.0
+
+
+def test_cooldown_buries_a_loved_scene_below_disliked_unwatched_ones():
+    # Cooldown must work wherever the rest of the library sits: with most unwatched
+    # scenes below 0, shrinking a loved scene toward 0 would leave it near the top.
+    cfg = Settings(jitter_amplitude=0.0)
+    def final(base, days=None):
+        last = None if days is None else days_ago(days)
+        return alg.finalize_from_base("x", base, 0 if days is None else 4, last,
+                                      days_ago(900), NOW, "seed", cfg)[0]
+    assert final(0.9, days=1) < final(-0.6)               # buried
+    assert final(0.9, days=1) < final(0.9, days=7) < final(0.9, days=14) < final(0.9, days=21)
+    assert final(0.9, days=21) == pytest.approx(0.9)      # fully recovered
+    assert final(0.9, days=180) == pytest.approx(0.9 * 1.4)   # rediscovery unchanged
 
 
 def test_finalize_watched_since_overrides_zero_events():
