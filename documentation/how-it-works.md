@@ -45,7 +45,7 @@ cached base.
 If you also enable the **rating100 mirror**, Restash overwrites `rating100` with its own score — so
 to avoid feeding its own output back in as a "manual" rating, the prior is read from the pre-mirror
 **backup snapshot** instead of the live field. (Manual ratings you set *after* mirroring won't be
-picked up until you Restore, re-rate, and Backup again.)
+picked up until you turn the mirror off, Restore, re-rate, and Backup again.)
 
 ## A note on determinism
 

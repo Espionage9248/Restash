@@ -140,7 +140,7 @@ Report**, eyeball the breakdown, then **Recompute All**.
 | **Recompute All** | `full` | Reads, rebuilds the taste model, scores, and **writes** `restash_*` to scenes + performers. Skips entities whose score is unchanged. |
 | **Clear Restash Data** | `clear` | Removes the `restash_*` keys from every entity. Other custom fields and `rating100` are left untouched. |
 | **Quick Refresh** | `refresh` | Fast daily re-score from the cached taste model (written by `Recompute All`): re-applies freshness, novelty, jitter, and wildcards **without** rebuilding affinities or reading watch histories. Self-heals to a full recompute if the cache is missing or stale. See [Scheduling](#scheduling). |
-| **Backup Ratings** | `backup-ratings` | Snapshots every scene/performer's current native `rating100` to `restash_ratings_backup.json` in the plugin folder. Rotates any existing backup to a timestamped copy. Run before enabling the mirror. |
+| **Backup Ratings** | `backup-ratings` | Snapshots every scene/performer's current native `rating100` to `restash_ratings_backup.json` in the plugin folder. Rotates any existing backup to a timestamped copy. Run before enabling the mirror: while the mirror is on, the task won't replace an existing backup, because your live ratings are then Restash's own scores. |
 | **Restore Ratings** | `restore-ratings` | Writes the backed-up `rating100` values back, reverting the library to the exact backup snapshot (restores originals **and** clears mirror-applied ratings). |
 
 **Non-destructive by design:** writes use the **partial** form of `CustomFieldsInput`

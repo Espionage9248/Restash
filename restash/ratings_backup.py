@@ -98,8 +98,16 @@ def _restore_targets(backup_map: dict, current: dict) -> dict:
 
 def run_backup(stash, settings) -> int:
     """Backup Ratings task: snapshot all non-null native ratings to the backup file,
-    rotating any existing backup to a timestamped sibling first."""
+    rotating any existing backup to a timestamped sibling first. Refuses while the mirror
+    is on and a backup exists: the live ratings are then Restash's own scores, and saving
+    them would leave Restore Ratings nothing to go back to."""
     path = default_backup_path()
+    if settings.mirror_to_rating100 and backup_exists(path):
+        log.error(f"Restash backup: refused. The rating100 mirror is on, so your live "
+                  f"ratings are Restash's own scores; the existing backup at {path} is "
+                  f"unchanged. To save new ratings, turn the mirror off, run Restore "
+                  f"Ratings, re-rate, and then back up.")
+        return 1
     scene_r, perf_r = collect_ratings(stash_io.fetch_scenes_light(stash),
                                       stash_io.fetch_performers(stash))
     written_at = stash_io.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
