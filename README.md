@@ -13,7 +13,7 @@ optional, reversible mirror exists if you want it (see the
 
 📖 **Full documentation: <https://espionage9248.github.io/Restash/>**
 
-> **Status:** 0.3.0. The scoring engine, the write path (`Recompute All`,
+> **Status:** 0.4.0. The scoring engine, the write path (`Recompute All`,
 > `Clear Restash Data`), and `Quick Refresh` (a fast daily re-score from a cached taste
 > model) are complete and validated end-to-end against a real ~5,900-scene library. The
 > optional `rating100` mirror (with **Backup/Restore Ratings**) and the manual-rating taste
