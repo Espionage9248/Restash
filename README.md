@@ -13,11 +13,11 @@ optional, reversible mirror exists if you want it (see the
 
 📖 **Full documentation: <https://espionage9248.github.io/Restash/>**
 
-> **Status:** 0.4.1. The scoring engine, the write path (`Recompute All`,
+> **Status:** 0.5.0. The scoring engine, the write path (`Recompute All`,
 > `Clear Restash Data`), and `Quick Refresh` (a fast daily re-score from a cached taste
 > model) are complete and validated end-to-end against a real ~5,900-scene library. The
-> optional `rating100` mirror (with **Backup/Restore Ratings**) and the manual-rating taste
-> prior are now available.
+> Fresh page shows scenes in score order. The `rating100` mirror (with **Backup/Restore
+> Ratings**) and the manual-rating taste prior are optional.
 
 ---
 
@@ -67,7 +67,8 @@ custom fields are preserved):
   (v0.30+). Restash probes the schema on startup and fails with a clear message if your
   build is too old.
 - **Stash v0.32.0 or later is recommended.** Scoring works on earlier versions, but
-  filtering *scenes* by score in the Stash UI needs v0.32.0. Tested with **Stash v0.32.1**.
+  the Fresh page and filtering *scenes* by score in the Stash UI need v0.32.0. Tested with
+  **Stash v0.32.1**.
 - **Python 3.11+** available to the Stash host (this is what runs the plugin).
 - **[`stashapp-tools`](https://pypi.org/project/stashapp-tools/)** (`stashapi`) ≥ 0.2.58,
   installed for that same Python.
@@ -155,7 +156,8 @@ folder) holding the affinity model and each scene's pre-freshness base. **Quick 
 reads it to skip the expensive affinity rebuild and history read. It's a pure speed cache:
 the authoritative scores live in `custom_fields`, and the file is fully regenerable — delete
 it (or change a scoring setting) and the next Quick Refresh self-heals by running a full
-recompute. It's local-only and never committed to git.
+recompute. The same happens after some Restash updates. The file is local-only and never
+committed to git.
 
 ### Reading the scores
 
@@ -170,7 +172,9 @@ In Stash v0.32.0 or later, filter scenes or performers by score in the UI:
 Scores are percentile ranks, so `restash_score` greater than 90 is roughly the top 10% of
 your library.
 
-Stash filters by custom field, but it can't *sort* by one. To see results in score order,
+Stash filters by custom field, but it can't *sort* by one. To see scenes in score order,
+select **Fresh** in the navigation menu, which opens
+[the Fresh page](https://espionage9248.github.io/Restash/usage/#the-fresh-page). You can also
 turn on the [rating100 mirror](https://espionage9248.github.io/Restash/usage/#mirroring-to-rating100)
 or sort client-side through the API. For API examples, see
 [Reading the scores](https://espionage9248.github.io/Restash/reading-scores/).
@@ -186,6 +190,10 @@ freshness, novelty, jitter, and wildcards from the cached taste model (written b
 self-heals by running a full recompute. Expect a daily refresh to skip most scenes as
 unchanged (performers churn a bit more — see the determinism note below); that is normal
 and correct.
+
+Quick Refresh doesn't score scenes that were added since the last **Recompute All**, and it
+doesn't update your taste model or satiation. Run **Recompute All** after you add scenes, and
+about once a week.
 
 Trigger it via the GraphQL `runPluginTask` mutation. A ready-to-use helper lives in
 [`scripts/restash-refresh.sh`](scripts/restash-refresh.sh):
@@ -236,6 +244,7 @@ Exposed under **Settings → Plugins → Restash**. Defaults match the spec.
 | Also mirror score to rating100 (destructive) | `false` | If on, each entity's score is **also** written to native `rating100` (enables the in-app *Rating, descending* sort). **Overwrites manual ratings** — a backup is auto-created first; revert with **Restore Ratings**. |
 | Exclusion tag name | `[Restash: Exclude]` | Entities with this tag are dropped from scoring entirely; any existing `restash_*` keys on them are removed. |
 | Only score organized scenes | `false` | If on, scenes that aren't marked **Organized** in Stash are dropped from scoring and from the taste model, and any existing `restash_*` keys on them are removed. Use it to leave out scenes that don't have metadata yet. Run **Recompute All** after you change which scenes are organized. |
+| Fresh page default minimum | `95` | Score threshold the [Fresh page](https://espionage9248.github.io/Restash/usage/#the-fresh-page) starts with (1–100). |
 
 Operational knobs (batch size, retry/backoff, the subset-first write cap) are tuned for
 safe defaults and set programmatically rather than through the UI.
@@ -269,11 +278,14 @@ The maths stays exactly as implemented; this is just the narration.
   studio affinity, and a quality prior (resolution, a learned duration "sweet spot",
   marker density, organised flag). Scenes you *have* watched blend in their own direct
   evidence, weighted by how much recent history they have.
-- **Freshness.** From days since you last engaged: buried for the first couple of days,
-  recovering across the cooldown window, then a rediscovery bonus that peaks months out.
-  Never-watched scenes instead get a **novelty** boost that fades over their first month.
+- **Freshness.** From days since you last engaged. For the first two days, even a scene you
+  love drops to around the bottom of the list. It recovers across the cooldown window (21
+  days by default), and then gets a rediscovery bonus that peaks at about six months.
+  Never-watched scenes instead get a **novelty** boost that halves every 30 days after
+  they're added.
   *(0.1.0 detail D13: a scene's own evidence decays on a slower 365-day clock than the
-  90-day taste clock, so genuine old favourites actually climb back instead of fading.)*
+  90-day taste clock, so genuine old favourites actually climb back instead of fading. As
+  that evidence ages, the scene's score leans on its performers, tags, and studio again.)*
 - **Satiation.** A performer or tag you like is damped (down to a floor) when it takes up
   more than ~25% of the last week's activity, so a binge quietly rotates the feed toward
   everything else and recovers within days once you stop. A single watch in a quiet week
@@ -306,7 +318,7 @@ The repo root is a small Python project; the installable plugin is the `restash/
 ```bash
 python -m venv .venv && . .venv/bin/activate
 pip install stashapp-tools pytest
-pytest                      # 120+ offline unit tests, no Stash needed
+pytest                      # offline unit tests, no Stash needed
 ```
 
 `restash/tools/run_local.py` runs a task locally by feeding `restash.py` the same stdin
@@ -345,14 +357,17 @@ python scripts/check_version.py v0.2.0   # OK when restash.yml says 0.2.0
 - **A scene filter on `restash_score` matches every scene, or none.** Stash v0.31.1 and
   earlier compare scene custom fields as text. Upgrade to Stash v0.32.0 or later; you don't
   need to recompute scores.
+- **The Fresh page is missing or shows no scenes.** If **Fresh** isn't in the navigation
+  menu, reload the browser page. If the page is empty, check that Stash is v0.32.0 or later,
+  run **Recompute All**, and try a lower minimum score.
 - **`ModuleNotFoundError: stashapi`.** `stashapp-tools` isn't installed for the Python
   Stash invokes. Install it there (see *Docker / Alpine notes*).
 - **`python: not found` (Docker/Alpine).** The image exposes `python3` only — install a
   `python` shim or change `exec:` in `restash.yml` to `python3`.
 - **GraphQL content-type / transport errors after a Stash upgrade.** v0.29 changed the
   GraphQL response content-type; this is handled by `stashapp-tools`, so keep it updated.
-- **A task seems to do nothing.** The plugin is task-only and registers no update hooks
-  (deliberate, to avoid self-triggering loops). Check **Settings → Logs**; `Recompute All`
+- **A task seems to do nothing.** Scores change only when you run a task, because the
+  plugin registers no update hooks (deliberate, to avoid self-triggering loops). Check **Settings → Logs**; `Recompute All`
   logs how many entities it wrote/skipped, and reports a non-zero exit if the server
   rejected any update.
 - **Scores didn't change on a re-run.** Expected — `Recompute All` skips entities whose

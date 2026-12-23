@@ -34,6 +34,23 @@ eyeball the breakdown, then **Recompute All**.
     If that's a concern, **run `Dry Run Report` first** (it writes nothing, so it fires no hooks), and
     consider temporarily disabling other update-hook plugins for the initial full recompute.
 
+## The Fresh page
+
+To browse your scenes in score order, select **Fresh** in the navigation menu. The page needs Stash
+v0.32.0 or later. It reads `restash_score` and doesn't read or change `rating100`.
+
+You can search, set a score threshold, change the page size and card size, and switch between grid,
+list, and wall views. When you open a scene, the queue holds the scenes from that page in the same
+order. The page's URL keeps your search, threshold, and page number, so you can bookmark it.
+
+The threshold starts at 95. To change that, set **Fresh page default minimum** in
+[Settings](settings.md).
+
+To update the scores, select **Quick Refresh** or **Recompute All** on the page. Both run the normal
+task, so they write scores to your library.
+
+The page shows scenes only, and it has no bulk actions.
+
 ## Mirroring to rating100
 
 By default Restash never touches the native `rating100` star rating. If you want the in-app
@@ -65,5 +82,5 @@ Settings. The workflow:
 holding the affinity model and each scene's pre-freshness base. **Quick Refresh** reads it to skip
 the expensive affinity rebuild and history read. It's a pure speed cache: the authoritative scores
 live in `custom_fields`, and the file is fully regenerable — delete it (or change a scoring setting)
-and the next Quick Refresh self-heals by running a full recompute. It's local-only and never
-committed to git.
+and the next Quick Refresh self-heals by running a full recompute. The same happens after some
+Restash updates. The file is local-only and never committed to git.

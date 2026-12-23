@@ -7,6 +7,11 @@ If the cache is missing or stale it self-heals by running a full recompute. Expe
 to skip most scenes as unchanged (performers churn a bit more — see the
 [determinism note](how-it-works.md#a-note-on-determinism)); that is normal and correct.
 
+!!! note "Run Recompute All regularly too"
+    Quick Refresh doesn't score scenes that were added since the last **Recompute All**, and it
+    doesn't update your taste model or satiation. Run **Recompute All** after you add scenes, and
+    about once a week.
+
 Trigger it via the GraphQL `runPluginTask` mutation. A ready-to-use helper lives in
 [`scripts/restash-refresh.sh`](https://github.com/Espionage9248/Restash/blob/main/scripts/restash-refresh.sh):
 

@@ -8,6 +8,9 @@ nothing about the scene did, because the rest of the library moved around it, an
 "wildcards" are placed between 85 and 95 on purpose. `restash_raw` holds the score before ranking and
 wildcards. It's only saved when `restash_score` changes, so it can lag slightly.
 
+A low score doesn't always mean that a scene is a poor match. A scene you watched in the last few
+days ranks near the bottom until its cooldown wears off.
+
 ## Filter by score in Stash
 
 You need Stash v0.32.0 or later to filter scenes by score. Performer filters also work on earlier
@@ -25,6 +28,7 @@ condition, such as a tag or a duration.
     Stash can filter by custom field, but it can't sort by one. A filtered page keeps whichever sort
     order you selected. To see results in score order, do one of the following:
 
+    - For scenes, select **Fresh** in the navigation menu. See [The Fresh page](usage.md#the-fresh-page).
     - Turn on the **rating100 mirror** (see [Settings](settings.md)) and sort by *Rating*,
       descending. The mirror overwrites your manual ratings, so read
       [Mirroring to rating100](usage.md#mirroring-to-rating100) first.
