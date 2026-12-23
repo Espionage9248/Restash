@@ -10,7 +10,7 @@ The score is written **only** into each entity's `custom_fields` (keys prefixed 
 native `rating100` star rating is **never touched by default** — an optional, reversible mirror
 exists if you want it (see [Mirroring to rating100](usage.md#mirroring-to-rating100)).
 
-!!! info "Status — 0.3.0"
+!!! info "Status — 0.4.0"
     The scoring engine, the write path (`Recompute All`, `Clear Restash Data`), and
     `Quick Refresh` (a fast daily re-score from a cached taste model) are complete and validated
     end-to-end against a real ~5,900-scene library. The optional `rating100` mirror (with
