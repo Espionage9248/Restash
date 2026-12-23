@@ -59,3 +59,11 @@ def test_manifest_exposes_mirror_setting_and_backup_tasks():
 def test_scene_rating_weight_default():
     from config import Settings
     assert Settings().scene_rating_weight == 0.5
+
+def test_only_organized_is_opt_in_and_exposed():
+    import pathlib
+    assert config.Settings().only_organized is False
+    assert config.Settings.from_plugin_settings({"onlyOrganized": True}).only_organized is True
+    text = (pathlib.Path(__file__).resolve().parent.parent
+            / "restash" / "restash.yml").read_text()
+    assert "onlyOrganized" in text

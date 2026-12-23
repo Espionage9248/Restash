@@ -10,6 +10,7 @@ STATE_FORMAT_VERSION = 1
 # Changing any of these invalidates the cache; refresh recomputes everything else
 # (freshness / novelty / jitter / wildcards), so those settings are NOT listed here.
 BASE_AFFECTING_FIELDS = (
+    "only_organized",
     "taste_half_life_days", "o_event_value", "play_event_value",
     "abandonment_penalty", "completion_floor", "abandonment_completion_max",
     "direct_scale", "direct_half_life_days", "confidence_events",

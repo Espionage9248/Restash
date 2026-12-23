@@ -13,6 +13,7 @@ settings:
   wildcardPercent:      { displayName: Wildcard %, type: NUMBER, description: "Share of the library promoted as low-confidence wildcards each day. Leave blank for the default (2.0)." }
   respectManualRatings: { displayName: Blend manual ratings as a taste prior, type: BOOLEAN, description: "If on, a performer's manual rating100 nudges their affinity (read-only). Default off." }
   excludeTagName:       { displayName: Exclusion tag name, type: STRING, description: "Entities carrying this tag are dropped from scoring. Leave blank for the default ([Restash: Exclude])." }
+  onlyOrganized:        { displayName: Only score organized scenes, type: BOOLEAN, description: "If on, scenes not marked Organized in Stash are dropped from scoring and from the taste model. Run Recompute All after changing which scenes are organized. Default off." }
   mirrorToRating100:    { displayName: "Also mirror score to rating100 (destructive)", type: BOOLEAN, description: "If on, each entity's Restash score is ALSO written to native rating100 (enables the in-app 'Rating, descending' sort). OVERWRITES manual ratings; a backup is auto-created first and can be reverted with 'Restore Ratings'. Default off." }
 tasks:
   - name: Dry Run Report

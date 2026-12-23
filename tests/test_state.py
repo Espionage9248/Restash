@@ -69,3 +69,9 @@ def test_scene_rating_weight_changes_fingerprint():
     import state
     assert (state.settings_fingerprint(Settings())
             != state.settings_fingerprint(Settings(scene_rating_weight=0.9)))
+
+
+def test_only_organized_changes_fingerprint():
+    # Toggling it changes which scenes are scored, so Quick Refresh must rebuild.
+    assert (state.settings_fingerprint(config.Settings())
+            != state.settings_fingerprint(config.Settings(only_organized=True)))
