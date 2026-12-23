@@ -259,9 +259,11 @@ The maths stays exactly as implemented; this is just the narration.
   *(0.1.0 detail D11: abandonment requires low completion too, because Stash resets a
   scene's resume position to 0 once it's finished — so resume-position alone would wrongly
   punish fully-watched scenes.)*
-- **Taste model.** Every tag/performer/studio accumulates time-decayed event value,
-  normalised so merely-common tags don't win by ubiquity, then standardised and squashed
-  into roughly −1…+1. A favourited performer gets a fixed bump.
+- **Taste model.** Every tag/performer/studio accumulates time-decayed event value. That is
+  compared with what you'd expect if you picked scenes at random, so a tag that's on
+  everything scores neutral no matter how often you watch it. An affinity stays near neutral
+  until there's enough evidence, and is then squashed into −1…+1. A favourited performer
+  gets a fixed bump.
 - **Scene base.** A blend of top performer affinities, rarer-tag-weighted tag affinities,
   studio affinity, and a quality prior (resolution, a learned duration "sweet spot",
   marker density, organised flag). Scenes you *have* watched blend in their own direct

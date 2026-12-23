@@ -130,20 +130,54 @@ def test_to_restash_score_floor_and_round():
     assert alg.to_restash_score(1.0) == 100
     assert alg.to_restash_score(0.874) == 87
 
-def test_affinity_exposure_normalization_favors_rarer():
-    # tag A appears on 2 scenes, tag B on 8; equal total decayed value per appearance.
-    # exposure denom log2(2+count) penalizes the common tag's raw affinity.
-    raw = alg.affinity_raw({"A": 8.0, "B": 8.0}, {"A": 2, "B": 8})
-    assert raw["A"] > raw["B"]
+def test_affinity_lift_is_neutral_when_watches_match_chance():
+    # Half the library is watched. "common" (1000 scenes) and "rare" (10) are both
+    # watched at exactly that rate, so popularity alone must not earn any affinity.
+    lift = alg.affinity_lift({"common": 500.0, "rare": 5.0}, {"common": 1000, "rare": 10},
+                             typical_value=1.0, watch_rate=0.5, k=2.0)
+    assert math.isclose(lift["common"], 0.0, abs_tol=1e-9)
+    assert math.isclose(lift["rare"], 0.0, abs_tol=1e-9)
 
-def test_zscore_tanh_normalizes_and_squashes_into_unit_range():
-    out = alg.normalize_affinities({"A": 10.0, "B": 0.0, "C": -10.0})
-    assert all(-1.0 <= v <= 1.0 for v in out.values())
-    assert out["A"] > out["B"] > out["C"]
+def test_affinity_lift_prefers_a_loved_rare_tag_over_a_ubiquitous_one():
+    # "rare" is watched on every one of its scenes; "common" merely has more watches.
+    lift = alg.affinity_lift({"common": 50.0, "rare": 8.0}, {"common": 1000, "rare": 8},
+                             typical_value=1.0, watch_rate=0.05, k=2.0)
+    assert lift["rare"] > 1.0 > lift["common"]
 
-def test_zscore_zero_variance_falls_back_to_neutral():
-    out = alg.normalize_affinities({"A": 5.0, "B": 5.0, "C": 5.0})
-    assert out == {"A": 0.0, "B": 0.0, "C": 0.0}
+def test_affinity_lift_grows_with_evidence():
+    # Every scene watched in all three cases; only the number of scenes differs.
+    lift = alg.affinity_lift({"one": 1.0, "three": 3.0, "ten": 10.0},
+                             {"one": 1, "three": 3, "ten": 10},
+                             typical_value=1.0, watch_rate=0.01, k=2.0)
+    assert 0.0 < math.tanh(lift["one"]) < 0.6      # one watch is a hint, not a verdict
+    assert lift["one"] < lift["three"] < lift["ten"]
+
+def test_affinity_lift_unwatched_is_near_neutral_until_a_watch_was_expected():
+    lift = alg.affinity_lift({"small": 0.0, "huge": 0.0},
+                             {"small": 15, "huge": 3000},
+                             typical_value=1.0, watch_rate=0.0025, k=2.0)
+    assert -0.1 < lift["small"] < 0.0
+    assert lift["huge"] < -1.0
+
+def test_affinity_lift_without_positive_history_is_neutral():
+    assert alg.affinity_lift({"a": 0.0}, {"a": 5}, typical_value=0.0, watch_rate=0.0, k=2.0) == {"a": 0.0}
+    assert alg.affinity_lift({"a": -1.0}, {"a": 5}, typical_value=-1.0, watch_rate=0.2, k=2.0) == {"a": 0.0}
+
+def test_affinity_lift_survives_heavy_abandonment():
+    lift = alg.affinity_lift({"bad": -50.0, "good": 100.0}, {"bad": 100, "good": 100},
+                             typical_value=1.0, watch_rate=0.5, k=2.0)
+    assert math.tanh(lift["bad"]) < -0.9 and lift["good"] > 0.0
+
+def test_build_affinities_ignores_ubiquity():
+    # Tag "all" is on every scene, so it says nothing about taste; "fav" is on 10
+    # scenes and all 10 are watched.
+    cfg = Settings()
+    watched = [_scene(id=f"w{i}", o_history=[days_ago(40)], o_counter=1,
+                      tag_ids=["all", "fav"], performer_ids=["p1"]) for i in range(10)]
+    rest = [_scene(id=f"r{i}", tag_ids=["all"], performer_ids=["p2"]) for i in range(290)]
+    aff = alg.build_affinities(watched + rest, NOW, cfg, favorites=set(), ratings={})
+    assert aff["tags"]["fav"] > 0.9
+    assert math.isclose(aff["tags"]["all"], 0.0, abs_tol=1e-9)
 
 def test_performer_favorite_bonus_and_rating_blend():
     base = {"p1": 0.0}
@@ -284,7 +318,7 @@ def _perf(**kw):
 def test_score_performers_ranks_and_uses_best_scenes():
     cfg = Settings()
     scenes = [
-        _scene(id="s1", o_history=[days_ago(2)] * 3, o_counter=3, performer_ids=["good"]),
+        _scene(id="s1", o_history=[days_ago(40)] * 3, o_counter=3, performer_ids=["good"]),
         _scene(id="s2", performer_ids=["meh"], created_at=days_ago(900)),
     ]
     scene_scores = alg.score_scenes(scenes, cfg, NOW, "2026-06-05")

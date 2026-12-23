@@ -72,6 +72,10 @@ class Settings:
     # rediscovery bonus, so old favourites genuinely climb back. Both tunable.
     direct_half_life_days: float = 365.0
     rediscovery_bonus: float = 0.40
+    # D23 (review finding 2026-12-23): affinity compares watches with what chance alone
+    # would give, and stays near neutral until the evidence outweighs this many scenes.
+    # Higher k = slower to form an opinion.
+    affinity_evidence_k: float = 2.0
     # --- write-layer / operational settings (Phase 5) ---
     write_chunk_size: int = 100        # aliased mutations per GraphQL request
     write_max_retries: int = 3         # retries on a failed mutation request
