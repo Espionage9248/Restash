@@ -6,10 +6,10 @@
   "use strict";
 
   const ROUTE = "/restash/freshness";
-  const LEGACY_ROUTE = "/plugin/restash/freshness";
   const INDEX_BATCH_SIZE = 1000;
   const PAGE_SIZES = [20, 40, 80, 120];
   const FILTER_OPERATORS = Object.freeze({ gte: "≥", gt: ">", eq: "=", lt: "<", lte: "≤" });
+  const NO_SELECTION = new Set(); // no bulk actions here yet; the CSS hides the checkboxes
   const DEFAULTS = Object.freeze({ search: "", min: 95, op: "gte", page: 1, pageSize: 40 });
 
   function parseScore(value) {
@@ -60,6 +60,18 @@
     return ids.map((id) => byId.get(String(id))).filter(Boolean);
   }
 
+  // Stands in for Stash's SceneQueue, which can only describe a query, and Stash can't sort
+  // a query by custom field. A list of scene IDs keeps the page's order.
+  function sceneQueue(ids) {
+    const query = ids.map((id) => `qs=${id}`).join("&");
+    return {
+      makeLink(sceneId, options) {
+        const { autoPlay, continue: cont, start } = options || {};
+        return `/scenes/${sceneId}?${query}${autoPlay ? "&autoplay=true" : ""}${cont !== undefined ? `&continue=${cont}` : ""}${start !== undefined ? `&t=${start}` : ""}`;
+      },
+    };
+  }
+
   function normalizeParams(input, defaults) {
     defaults = defaults || DEFAULTS;
     const params = input instanceof URLSearchParams ? input : new URLSearchParams(input || "");
@@ -90,6 +102,10 @@
     if (globalThis.__restashFreshnessInitialized) return;
     globalThis.__restashFreshnessInitialized = true;
 
+    // Stash derives the plugin ID from the manifest filename and serves this file at
+    // /plugin/<id>/javascript.
+    const source = document.currentScript && document.currentScript.src.match(/\/plugin\/([^/]+)\/javascript/);
+    const pluginId = source ? decodeURIComponent(source[1]) : "restash";
     const React = Api.React;
     const h = React.createElement;
     const Router = Api.libraries.ReactRouterDOM;
@@ -112,16 +128,21 @@
           h("span", null, "Fresh")));
     }
 
-    Api.patch.instead("MainNavBar.MenuItems", function (props, _context, original) {
-      const children = React.Children.toArray(props.children);
-      if (!children.some((child) => child && child.key === "restash-fresh-nav")) children.push(h(FreshNavItem, { key: "restash-fresh-nav" }));
-      return original({ ...props, children });
+    Api.patch.before("MainNavBar.MenuItems", function (props, ...rest) {
+      return [{ ...props, children: h(React.Fragment, null, props.children, h(FreshNavItem, { key: "restash-fresh-nav" })) }, ...rest];
     });
 
     Api.patch.after("SceneCard.Details", function (props, _context, result) {
       const score = markedScores.get(String(props.scene.id));
       if (score === undefined) return result;
       return h(React.Fragment, null, result, h("span", { className: "restash-freshness-badge", "data-restash-score": score }, `Fresh ${score}`));
+    });
+
+    // SceneList builds its own queue from the filter; swap in ours on the Fresh page only.
+    Api.patch.after("SceneList", function (props, ...rest) {
+      const result = rest[rest.length - 1];
+      const queue = props.filter && props.filter.restashQueue;
+      return queue && React.isValidElement(result) ? React.cloneElement(result, { queue, sceneQueue: queue }) : result;
     });
 
     function Status(props) {
@@ -137,9 +158,9 @@
       const explicitMinimum = React.useRef(new URLSearchParams(location.search).has("min"));
       const [state, setState] = React.useState(() => normalizeParams(location.search, defaults));
       const [searchInput, setSearchInput] = React.useState(state.search);
+      const [minInput, setMinInput] = React.useState(null);
       const [index, setIndex] = React.useState([]);
       const [scenes, setScenes] = React.useState([]);
-      const [selectedIds, setSelectedIds] = React.useState(() => new Set());
       const [zoomIndex, setZoomIndex] = React.useState(1);
       const [displayMode, setDisplayMode] = React.useState(0);
       const [phase, setPhase] = React.useState("loading");
@@ -155,10 +176,10 @@
 
       React.useEffect(() => {
         let cancelled = false;
-        client.query({ query: CONFIG_QUERY, fetchPolicy: "network-only" }).then((response) => {
+        client.query({ query: CONFIG_QUERY, fetchPolicy: "no-cache" }).then((response) => {
           if (cancelled) return;
           const plugins = response.data && response.data.configuration && response.data.configuration.plugins;
-          const configured = Number(plugins && plugins.restash && plugins.restash.freshnessDefaultMinimum);
+          const configured = Number(plugins && plugins[pluginId] && plugins[pluginId].freshnessDefaultMinimum);
           if (Number.isInteger(configured) && configured >= 1 && configured <= 100) setDefaultMinimum(configured);
         }).catch(() => { /* The documented default remains usable if configuration cannot be read. */ });
         return () => { cancelled = true; };
@@ -242,7 +263,7 @@
       const actualPage = Math.min(state.page, pageCount);
       const pageEntries = React.useMemo(() => paginate(filtered, actualPage, state.pageSize), [filtered, actualPage, state.pageSize]);
 
-      React.useEffect(() => { if (actualPage !== state.page) setState((old) => ({ ...old, page: actualPage })); }, [actualPage, state.page]);
+      React.useEffect(() => { if (phase !== "loading" && actualPage !== state.page) setState((old) => ({ ...old, page: actualPage })); }, [phase, actualPage, state.page]);
       React.useEffect(() => {
         if (!pageEntries.length) { setScenes([]); return; }
         const request = requestRef.current;
@@ -265,14 +286,11 @@
       async function runTask(name) {
         setTaskRun({ name, status: "SUBMITTING" });
         try {
-          const response = await client.mutate({ mutation: Api.GQL.RunPluginTaskDocument, variables: { plugin_id: "restash", task_name: name } });
+          const response = await client.mutate({ mutation: Api.GQL.RunPluginTaskDocument, variables: { plugin_id: pluginId, task_name: name } });
           setTaskRun({ name, id: String(response.data.runPluginTask), status: "READY" });
         } catch (caught) {
           setTaskRun({ name, status: "FAILED", error: caught.message });
         }
-      }
-      function select(id, selected, shiftKey) {
-        setSelectedIds((old) => { const next = new Set(old); selected ? next.add(id) : next.delete(id); return next; });
       }
       const NativeSceneList = Api.components.SceneList;
       const NativePagination = Api.components.Pagination;
@@ -282,10 +300,11 @@
       const taskMessage = taskRun && `${taskRun.name}: ${taskRun.status.toLowerCase()}${["READY", "RUNNING"].includes(taskRun.status) && typeof taskRun.progress === "number" ? ` (${Math.round(taskRun.progress * 100)}%)` : ""}${taskRun.error ? ` — ${taskRun.error}` : ""}`;
       const sceneListFilter = React.useMemo(() => {
         const filter = { displayMode, zoomIndex, currentPage: actualPage, itemsPerPage: state.pageSize };
+        filter.restashQueue = sceneQueue(pageEntries.map((entry) => entry.id));
         filter.getEncodedParams = () => ({});
         filter.clone = () => ({ ...filter });
         return filter;
-      }, [displayMode, zoomIndex, actualPage, state.pageSize]);
+      }, [displayMode, zoomIndex, actualPage, state.pageSize, pageEntries]);
       return h("main", { className: "restash-freshness container-fluid", "data-testid": "freshness-page" },
         h("div", { className: "restash-heading" },
           h("div", null, h("h2", null, h(FA.FontAwesomeIcon, { icon: icons.faLeaf }), " Fresh scenes"), h("p", null, "Scenes ordered by the canonical restash_score custom field.")),
@@ -303,7 +322,7 @@
                 FILTER_OPERATORS[state.op]),
               h(Bootstrap.Dropdown.Menu, null, Object.entries(FILTER_OPERATORS).map(([op, symbol]) =>
                 h(Bootstrap.Dropdown.Item, { key: op, active: state.op === op, onClick: () => change({ op, page: 1 }) }, symbol))))),
-            h(Bootstrap.Form.Control, { className: "bg-secondary text-white border-secondary", type: "number", min: 1, max: 100, value: state.min, title: "Minimum score", "aria-label": "Minimum score", onInput: (event) => { explicitMinimum.current = true; change({ min: Math.max(1, Math.min(100, Number(event.currentTarget.value) || 1)), page: 1 }); } }))),
+            h(Bootstrap.Form.Control, { className: "bg-secondary text-white border-secondary", type: "number", min: 1, max: 100, value: minInput === null ? state.min : minInput, title: "Minimum score", "aria-label": "Minimum score", onInput: (event) => { const v = event.currentTarget.value; setMinInput(v); const n = Number(v); if (v !== "" && Number.isInteger(n) && n >= 1 && n <= 100) { explicitMinimum.current = true; change({ min: n, page: 1 }); } }, onBlur: () => setMinInput(null) }))),
           h(Bootstrap.Form.Group, { className: "page-size-selector" }, h(Bootstrap.Form.Label, { className: "sr-only" }, "Page size"), h(Bootstrap.Form.Control, { className: "btn-secondary", as: "select", value: state.pageSize, title: "Page size", "aria-label": "Page size", onChange: (event) => change({ pageSize: Number(event.target.value), page: 1 }) }, PAGE_SIZES.map((size) => h("option", { key: size }, size)))),
           h(Bootstrap.ButtonGroup, { className: "restash-display-modes" },
             h(Bootstrap.Button, { variant: "secondary", active: displayMode === 0, title: "Grid", "aria-label": "Grid view", onClick: () => setDisplayMode(0) }, h(FA.FontAwesomeIcon, { icon: icons.faThLarge })),
@@ -316,21 +335,20 @@
         phase === "partial" && h(Status, { variant: "warning" }, `Only ${progress.loaded} of ${progress.total || "?"} scenes were indexed: ${error.message}`),
         phase === "detail-error" && h(Status, { variant: "danger" }, `Could not load scene cards: ${error.message}`),
         taskRun && h(Status, { variant: taskRun.status === "FAILED" ? "danger" : taskRun.status === "FINISHED" ? "success" : "info" }, taskMessage),
-        phase !== "loading" && filtered.length === 0 && h(Status, null, "No scenes match these freshness filters."),
+        phase !== "loading" && filtered.length === 0 && h(Status, null, "No scenes match these freshness filters. This page needs Stash 0.32 or later."),
         filtered.length > 0 && !loadingComponents && NativePagination && NativePaginationIndex && h("div", { className: "pagination-index-container" },
           h(NativePagination, { currentPage: actualPage, itemsPerPage: state.pageSize, totalItems: filtered.length, onChangePage: setPage }),
           h(NativePaginationIndex, { itemsPerPage: state.pageSize, currentPage: actualPage, totalItems: filtered.length })),
         scenes.length > 0 && loadingComponents && h(Status, null, "Loading scene-card components…"),
         scenes.length > 0 && !loadingComponents && !NativeSceneList && h(Status, { variant: "danger" }, "Stash did not provide its native scene-list component."),
-        scenes.length > 0 && !loadingComponents && NativeSceneList && h(NativeSceneList, { scenes, filter: sceneListFilter, selectedIds, onSelectChange: select }),
+        scenes.length > 0 && !loadingComponents && NativeSceneList && h(NativeSceneList, { scenes, filter: sceneListFilter, selectedIds: NO_SELECTION, onSelectChange: () => {} }),
         filtered.length > state.pageSize && !loadingComponents && NativePagination && h("div", { className: "pagination-footer-container" },
           h("div", { className: "pagination-footer" },
             h(NativePagination, { itemsPerPage: state.pageSize, currentPage: actualPage, totalItems: filtered.length, onChangePage: setPage, pagePopupPlacement: "top" }))));
     }
 
     Api.register.route(ROUTE, FreshnessPage);
-    Api.register.route(LEGACY_ROUTE, FreshnessPage);
   }
 
-  return { DEFAULTS, FILTER_OPERATORS, PAGE_SIZES, ROUTE, LEGACY_ROUTE, parseScore, compareEntries, matchesFilter, filterEntries, scoreCriterion, paginate, orderHydrated, normalizeParams, toParams, initialize };
+  return { DEFAULTS, FILTER_OPERATORS, PAGE_SIZES, ROUTE, parseScore, compareEntries, matchesFilter, filterEntries, scoreCriterion, paginate, orderHydrated, sceneQueue, normalizeParams, toParams, initialize };
 });

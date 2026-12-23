@@ -22,3 +22,4 @@
 .restash-freshness-badge { display: inline-block; width: fit-content; margin-top: .35rem; padding: .15rem .45rem; border-radius: .25rem; color: var(--text-color, #fff); background: var(--success, #278047); font-size: .78rem; font-weight: 600; }
 @media (min-width: 1200px) { .restash-fresh-nav .nav-menu-icon + span { margin-left: .45rem; } }
 @media (max-width: 576px) { .restash-freshness { padding: .75rem; } .restash-heading { align-items: flex-start; flex-direction: column; } .restash-task-actions { margin-top: .75rem; } }
+.restash-freshness .card-check, .restash-freshness .wall-item-check, .restash-freshness .select-col { display: none; }
