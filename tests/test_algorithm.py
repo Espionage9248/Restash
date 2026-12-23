@@ -478,6 +478,21 @@ def test_direct_half_life_decoupled_from_taste():
                                   Settings(direct_half_life_days=90.0), NOW)["direct"]
     assert long_direct > short_direct
 
+def test_confidence_fades_so_an_old_favorite_falls_back_to_its_ingredients():
+    # Same cast, same love, years ago: the evidence has faded, so the scene should sit
+    # near what its ingredients say, not below a never-watched scene with the same cast.
+    cfg = Settings()
+    aff = {"performers": {"p1": 0.95}, "tags": {}, "studios": {}}
+    def base(years):
+        ago = [days_ago(365 * years + i) for i in range(5)] if years is not None else []
+        s = _scene(id="x", play_history=ago, play_count=len(ago), o_history=ago[:3],
+                   o_counter=len(ago[:3]), play_duration=100.0 * len(ago), performer_ids=["p1"])
+        return alg.scene_base(s, aff, {}, None, None, cfg, NOW)
+    assert base(0.1)["confidence"] == 1.0
+    assert base(4)["confidence"] < 0.2
+    assert base(4)["base"] > 0.8 * base(None)["base"]
+    assert base(4)["n_events"] == 8                       # still counts as watched
+
 def test_rediscovery_resurfaces_old_favorite_above_post_cooldown_level():
     # D13: with the default tuning, a loved scene is buried right after watching,
     # recovers by the cooldown end, and climbs ABOVE that level months later.

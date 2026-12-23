@@ -319,7 +319,11 @@ def scene_base(scene: models.SceneData, aff: dict[str, dict],
     # the taste-model half-life used in build_affinities, so rediscovery can resurface.
     dsum = decayed_event_sum(events, now, cfg.direct_half_life_days)
     direct = math.tanh(dsum / cfg.direct_scale)
-    confidence = min(1.0, ne / cfg.confidence_events)
+    # Confidence fades with the evidence behind it, so an old favorite falls back to its
+    # ingredients instead of being held down by faded direct evidence.
+    fresh_events = sum(decay_weight(age_days(e.timestamp, now), cfg.direct_half_life_days)
+                       for e in events if e.kind in ("play", "o"))
+    confidence = min(1.0, fresh_events / cfg.confidence_events)
     base = confidence * direct + (1.0 - confidence) * ingredients
 
     rating_prior = 0.0
