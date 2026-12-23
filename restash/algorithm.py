@@ -244,7 +244,9 @@ def duration_sweet_spot(scenes: list[models.SceneData]) -> tuple[float | None, f
         return None, None
     median = statistics.median(durs)
     mad = statistics.median([abs(d - median) for d in durs])
-    scale = mad * 1.4826 + 1e-9   # MAD→σ-equivalent, avoid /0
+    # MAD→σ-equivalent; at least 10% of the median, or near-equal durations would make
+    # the sweet spot a spike
+    scale = max(mad * 1.4826, 0.1 * median)
     return median, scale
 
 

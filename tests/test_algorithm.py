@@ -230,6 +230,12 @@ def test_satiation_never_raises_a_disliked_category():
     out = alg.apply_satiation({"performers": {}, "tags": {"bad": -0.6}}, week, NOW, Settings())
     assert out["tags"]["bad"] == -0.6
 
+def test_duration_sweet_spot_keeps_a_usable_width_when_durations_match():
+    # Three loved scenes of the same length: a 5%-longer one is still near the sweet spot.
+    loved = [_scene(id=f"d{i}", o_counter=1, file_duration=1800.0) for i in range(3)]
+    median, scale = alg.duration_sweet_spot(loved)
+    assert median == 1800.0 and scale == pytest.approx(180.0)
+
 def test_quality_prior_in_unit_range_and_rewards_resolution():
     cfg = Settings()
     hi = _scene(height=2160, organized=True, marker_count=10)
