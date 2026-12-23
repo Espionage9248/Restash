@@ -1,27 +1,57 @@
 # Reading the scores
 
-Request `custom_fields` in a `findScenes` / `findPerformers` query and sort/rank client-side on
-`restash_score`:
+`restash_score` is a percentile rank from 1 to 100, so a score greater than 90 is roughly the top
+10% of your library.
+
+It's a daily rank, not a fixed measure of how much you'll like something. A score can change when
+nothing about the scene did, because the rest of the library moved around it, and a few daily
+"wildcards" are placed between 85 and 95 on purpose. `restash_raw` holds the score before ranking and
+wildcards. It's only saved when `restash_score` changes, so it can lag slightly.
+
+## Filter by score in Stash
+
+You need Stash v0.32.0 or later to filter scenes by score. Performer filters also work on earlier
+versions.
+
+1. On the **Scenes** or **Performers** page, open the filter dialog (press `f`).
+2. Expand **Custom Fields**.
+3. Enter `restash_score` as the field, select **is greater than**, and enter `90`.
+4. Select the green check mark to add the condition, and then select **Apply**.
+
+To reuse the filter, select **Save…** in the same dialog. You can combine the score with any other
+condition, such as a tag or a duration.
+
+!!! note "Filtering, not sorting"
+    Stash can filter by custom field, but it can't sort by one. A filtered page keeps whichever sort
+    order you selected. To see results in score order, do one of the following:
+
+    - Turn on the **rating100 mirror** (see [Settings](settings.md)) and sort by *Rating*,
+      descending. The mirror overwrites your manual ratings, so read
+      [Mirroring to rating100](usage.md#mirroring-to-rating100) first.
+    - Sort client-side through the API.
+
+    The `custom_fields` score remains the canonical, non-destructive signal.
+
+## Read scores through the API
+
+To filter on the server, pass a `custom_fields` condition. `BETWEEN` includes both ends:
 
 ```graphql
 query {
-  findScenes(filter: { per_page: 50 }) {
+  findScenes(
+    scene_filter: {
+      custom_fields: [{ field: "restash_score", modifier: BETWEEN, value: [90, 100] }]
+    }
+    filter: { per_page: 50 }
+  ) {
+    count
     scenes { id title custom_fields }
   }
 }
 ```
 
-Custom fields are **filterable** in the Stash UI too, so you can build saved filters (e.g. "fresh
-discoveries" where `restash_score` ≥ 90).
-
-!!! warning "Filtering yes, sorting no"
-    Stash supports custom-field *filtering* but not *sorting* in the UI, so sort by score via the
-    API/client.
-
-!!! tip "Native sorting"
-    With the **rating100 mirror** enabled (see [Settings](settings.md)), Stash's built-in
-    *Rating, descending* sort follows your Restash score. The `custom_fields` score remains the
-    canonical, non-destructive signal.
+The results aren't in score order, so sort them client-side on `restash_score`. For performers, use
+`findPerformers` with `performer_filter`.
 
 See **[What gets written](index.md#what-gets-written)** for the full list of `restash_*` keys and
 their types.

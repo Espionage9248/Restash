@@ -9,23 +9,25 @@ the narration.
   *(0.1.0 detail D11: abandonment requires low completion too, because Stash resets a scene's resume
   position to 0 once it's finished — so resume-position alone would wrongly punish fully-watched
   scenes.)*
-- **Taste model.** Every tag/performer/studio accumulates time-decayed event value, normalised so
-  merely-common tags don't win by ubiquity, then standardised and squashed into roughly −1…+1. A
-  favourited performer gets a fixed bump.
+- **Taste model.** Every tag/performer/studio accumulates time-decayed event value. That is compared
+  with what you'd expect if you picked scenes at random, so a tag that's on everything scores neutral
+  no matter how often you watch it. An affinity stays near neutral until there's enough evidence,
+  and is then squashed into −1…+1. A favourited performer gets a fixed bump.
 - **Scene base.** A blend of top performer affinities, rarer-tag-weighted tag affinities, studio
   affinity, and a quality prior (resolution, a learned duration "sweet spot", marker density,
   organised flag). Scenes you *have* watched blend in their own direct evidence, weighted by how much
-  history they have.
+  recent history they have.
 - **Freshness.** From days since you last engaged: buried for the first couple of days, recovering
   across the cooldown window, then a rediscovery bonus that peaks months out. Never-watched scenes
   instead get a **novelty** boost that fades over their first month.
   *(0.1.0 detail D13: a scene's own evidence decays on a slower 365-day clock than the 90-day taste
   clock, so genuine old favourites actually climb back instead of fading.)*
-- **Satiation.** A category over ~25% of the last week's activity is damped (down to a floor), so a
-  binge quietly rotates the feed toward everything else and recovers within days once you stop.
+- **Satiation.** A performer or tag you like is damped (down to a floor) when it takes up more than
+  ~25% of the last week's activity, so a binge quietly rotates the feed toward everything else and
+  recovers within days once you stop. A single watch in a quiet week doesn't count as a binge.
 - **Serendipity.** A tiny deterministic daily jitter breaks ties (stable all day, different
   tomorrow), and a few low-confidence "wildcards" are promoted into the upper band to keep the model
-  learning.
+  learning. Scenes in cooldown are never picked, and a wildcard doesn't raise its performers' scores.
 - **Normalise.** Rank everything and map to 0–100 by percentile (ties share the average rank, which
   is what makes two same-day runs reproducible).
 - **Performers** are scored from their best (shrinkage-adjusted) scenes, their own affinity, their
@@ -45,7 +47,7 @@ cached base.
 If you also enable the **rating100 mirror**, Restash overwrites `rating100` with its own score — so
 to avoid feeding its own output back in as a "manual" rating, the prior is read from the pre-mirror
 **backup snapshot** instead of the live field. (Manual ratings you set *after* mirroring won't be
-picked up until you Restore, re-rate, and Backup again.)
+picked up until you turn the mirror off, Restore, re-rate, and Backup again.)
 
 ## A note on determinism
 

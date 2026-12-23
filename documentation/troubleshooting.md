@@ -2,6 +2,10 @@
 
 - **"This Stash build lacks scene custom_fields…" on startup.** Your Stash predates scene custom
   fields. Upgrade to a recent stable build (v0.30+) and re-run.
+- **A scene filter on `restash_score` matches every scene, or none.** Stash v0.31.1 and earlier
+  compare scene custom fields as text, so *is less than* matches everything, and *is greater than*
+  and *is between* match nothing. [Stash v0.32.0 fixes this](https://github.com/stashapp/stash/pull/7040).
+  Upgrade Stash; you don't need to recompute scores. Performer filters aren't affected.
 - **`ModuleNotFoundError: stashapi`.** `stashapp-tools` isn't installed for the Python Stash invokes.
   Install it there (see [Docker / Alpine notes](install.md#docker-alpine-notes)).
 - **`python: not found` (Docker/Alpine).** The image exposes `python3` only — install a `python` shim

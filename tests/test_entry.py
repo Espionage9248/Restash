@@ -1,4 +1,5 @@
 import types
+import pytest
 import restash as entry
 import config
 
@@ -120,7 +121,7 @@ def test_run_full_targeted_writes_only_named_scenes(monkeypatch):
         fetch_scenes=lambda s: fake_scenes,
         fetch_performers=lambda s: fake_perfs,
         resolve_tag_id=lambda s, n: None,
-        filter_excluded=lambda sc, pf, ex: (sc, pf))
+        filter_excluded=lambda sc, pf, ex, **k: (sc, pf))
     fake_algo = types.SimpleNamespace(
         build_affinities=lambda *a, **k: {},
         score_scenes=lambda *a, **k: {"1": object(), "2": object(), "3": object()},
@@ -156,7 +157,7 @@ def test_run_full_returns_nonzero_when_writes_fail(monkeypatch):
         fetch_scenes=lambda s: [Scene("1"), Scene("2")],
         fetch_performers=lambda s: [],
         resolve_tag_id=lambda s, n: None,
-        filter_excluded=lambda sc, pf, ex: (sc, pf))
+        filter_excluded=lambda sc, pf, ex, **k: (sc, pf))
     fake_algo = types.SimpleNamespace(
         build_affinities=lambda *a, **k: {},
         score_scenes=lambda *a, **k: {"1": object(), "2": object()},
@@ -189,7 +190,7 @@ def test_run_full_persists_cache(monkeypatch):
         fetch_scenes=lambda s: fake_scenes,
         fetch_performers=lambda s: [],
         resolve_tag_id=lambda s, n: None,
-        filter_excluded=lambda sc, pf, ex: (sc, pf))
+        filter_excluded=lambda sc, pf, ex, **k: (sc, pf))
     fake_algo = types.SimpleNamespace(
         build_affinities=lambda *a, **k: {"performers": {"9": 0.4}},
         score_scenes=lambda *a, **k: {"1": Score(0.2, 0), "2": Score(0.3, 5)},
@@ -272,6 +273,8 @@ def test_run_refresh_writes_from_cache(monkeypatch):
         utcnow=entry.stash_io.utcnow,
         fetch_scenes_light=lambda s: light,
         fetch_performers=lambda s: [],
+        resolve_tag_id=lambda s, name: None,
+        filter_excluded=entry.stash_io.filter_excluded,
         _parse_dt=entry.stash_io._parse_dt)
     Score = lambda: types.SimpleNamespace(restash_score=50)
     fake_algo = types.SimpleNamespace(
@@ -315,6 +318,8 @@ def test_run_refresh_mirror_autobackups_and_passes_current_ratings(monkeypatch):
         utcnow=entry.stash_io.utcnow,
         fetch_scenes_light=lambda s: light,
         fetch_performers=lambda s: [],
+        resolve_tag_id=lambda s, name: None,
+        filter_excluded=entry.stash_io.filter_excluded,
         _parse_dt=entry.stash_io._parse_dt)
     Score = lambda: types.SimpleNamespace(restash_score=50)
     fake_algo = types.SimpleNamespace(
@@ -344,6 +349,38 @@ def test_run_refresh_mirror_autobackups_and_passes_current_ratings(monkeypatch):
     assert backup_calls["scenes"] == {"1": 95, "3": 60}
     # current_ratings is keyed by the scored subset only ({"1","2"}), not "3"
     assert seen["scene"] == {"1": 95, "2": None}
+
+
+def test_run_refresh_drops_excluded_performers(monkeypatch):
+    """A performer carrying the exclude tag must not be scored by Quick Refresh, but
+    their native rating still belongs in the pre-mirror safety backup."""
+    import types
+    fake_state = types.SimpleNamespace(
+        default_state_path=lambda: "/tmp/x.json",
+        load_state=lambda p: {"scenes": {}, "affinities": {"performers": {}}},
+        is_valid=lambda st, cfg: (True, "ok"))
+    perf = lambda pid, tags, rating: types.SimpleNamespace(
+        id=pid, tag_ids=tags, rating100=rating, custom_fields={}, favorite=False)
+    kept, excluded = perf("1", [], 70), perf("2", ["99"], 40)
+    monkeypatch.setattr(entry, "state", fake_state)
+    monkeypatch.setattr(entry.stash_io, "fetch_scenes_light", lambda s: [])
+    monkeypatch.setattr(entry.stash_io, "fetch_performers", lambda s: [kept, excluded])
+    monkeypatch.setattr(entry.stash_io, "resolve_tag_id", lambda s, name: "99")
+    scored, backup, ratings = [], {}, {}
+    monkeypatch.setattr(entry.algorithm, "score_performers",
+                        lambda performers, *a, **k: scored.extend(p.id for p in performers) or {})
+    monkeypatch.setattr(entry, "_ensure_rating_backup",
+                        lambda scenes, performers: backup.update(performers))
+
+    def fake_write_scores(stash, entity, *a, current_ratings=None, **k):
+        ratings[entity] = current_ratings
+        return {"written": 0, "skipped": 0, "would_write": 0, "failed": 0}
+    monkeypatch.setattr(entry.writer, "write_scores", fake_write_scores)
+
+    assert entry._run_refresh("STASH", config.Settings(mirror_to_rating100=True)) == 0
+    assert scored == ["1"]
+    assert ratings["performer"] == {"1": 70}
+    assert backup == {"1": 70, "2": 40}
 
 
 def test_run_dispatches_backup_ratings(monkeypatch):
@@ -385,7 +422,7 @@ def test_run_full_mirror_autobackups_and_passes_current_ratings(monkeypatch):
         fetch_scenes=lambda s: fake_scenes,
         fetch_performers=lambda s: [],
         resolve_tag_id=lambda s, n: None,
-        filter_excluded=lambda sc, pf, ex: (sc, pf))
+        filter_excluded=lambda sc, pf, ex, **k: (sc, pf))
     fake_algo = types.SimpleNamespace(
         build_affinities=lambda *a, **k: {},
         score_scenes=lambda *a, **k: {"1": types.SimpleNamespace(restash_score=80),
@@ -429,7 +466,7 @@ def test_run_full_no_mirror_does_not_autobackup(monkeypatch):
         fetch_scenes=lambda s: [Scene("1")],
         fetch_performers=lambda s: [],
         resolve_tag_id=lambda s, n: None,
-        filter_excluded=lambda sc, pf, ex: (sc, pf))
+        filter_excluded=lambda sc, pf, ex, **k: (sc, pf))
     fake_algo = types.SimpleNamespace(
         build_affinities=lambda *a, **k: {},
         score_scenes=lambda *a, **k: {"1": types.SimpleNamespace(restash_score=80)},
@@ -482,3 +519,21 @@ def test_manual_ratings_live_when_mirror_on_but_no_backup(monkeypatch):
     # first mirror run: no backup yet, live field still pristine
     assert entry._manual_ratings(s, live_scene={"1": 80}, live_perf={"9": 50}) \
         == ({"1": 80}, {"9": 50})
+
+
+@pytest.mark.parametrize("runner", ["_run_dry", "_run_full"])
+def test_only_organized_reaches_the_scene_filter(monkeypatch, runner):
+    class Stop(Exception):
+        pass
+    seen = {}
+
+    def fake_filter(scenes, performers, exclude_id, only_organized=False):
+        seen["only_organized"] = only_organized
+        raise Stop
+    monkeypatch.setattr(entry.stash_io, "fetch_scenes", lambda s: [])
+    monkeypatch.setattr(entry.stash_io, "fetch_performers", lambda s: [])
+    monkeypatch.setattr(entry.stash_io, "resolve_tag_id", lambda s, name: None)
+    monkeypatch.setattr(entry.stash_io, "filter_excluded", fake_filter)
+    with pytest.raises(Stop):
+        getattr(entry, runner)("STASH", config.Settings(only_organized=True))
+    assert seen == {"only_organized": True}

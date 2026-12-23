@@ -13,7 +13,7 @@ optional, reversible mirror exists if you want it (see the
 
 📖 **Full documentation: <https://espionage9248.github.io/Restash/>**
 
-> **Status:** 0.3.0. The scoring engine, the write path (`Recompute All`,
+> **Status:** 0.4.1. The scoring engine, the write path (`Recompute All`,
 > `Clear Restash Data`), and `Quick Refresh` (a fast daily re-score from a cached taste
 > model) are complete and validated end-to-end against a real ~5,900-scene library. The
 > optional `rating100` mirror (with **Backup/Restore Ratings**) and the manual-rating taste
@@ -65,7 +65,9 @@ custom fields are preserved):
 - **Stash** with scene + performer `custom_fields` support. Performer custom fields landed
   in v0.28; scene custom fields and `CustomFieldsInput.remove` are in recent stable
   (v0.30+). Restash probes the schema on startup and fails with a clear message if your
-  build is too old. Developed and validated against **Stash v0.31.1**.
+  build is too old.
+- **Stash v0.32.0 or later is recommended.** Scoring works on earlier versions, but
+  filtering *scenes* by score in the Stash UI needs v0.32.0. Tested with **Stash v0.32.1**.
 - **Python 3.11+** available to the Stash host (this is what runs the plugin).
 - **[`stashapp-tools`](https://pypi.org/project/stashapp-tools/)** (`stashapi`) ≥ 0.2.58,
   installed for that same Python.
@@ -138,7 +140,7 @@ Report**, eyeball the breakdown, then **Recompute All**.
 | **Recompute All** | `full` | Reads, rebuilds the taste model, scores, and **writes** `restash_*` to scenes + performers. Skips entities whose score is unchanged. |
 | **Clear Restash Data** | `clear` | Removes the `restash_*` keys from every entity. Other custom fields and `rating100` are left untouched. |
 | **Quick Refresh** | `refresh` | Fast daily re-score from the cached taste model (written by `Recompute All`): re-applies freshness, novelty, jitter, and wildcards **without** rebuilding affinities or reading watch histories. Self-heals to a full recompute if the cache is missing or stale. See [Scheduling](#scheduling). |
-| **Backup Ratings** | `backup-ratings` | Snapshots every scene/performer's current native `rating100` to `restash_ratings_backup.json` in the plugin folder. Rotates any existing backup to a timestamped copy. Run before enabling the mirror. |
+| **Backup Ratings** | `backup-ratings` | Snapshots every scene/performer's current native `rating100` to `restash_ratings_backup.json` in the plugin folder. Rotates any existing backup to a timestamped copy. Run before enabling the mirror: while the mirror is on, the task won't replace an existing backup, because your live ratings are then Restash's own scores. |
 | **Restore Ratings** | `restore-ratings` | Writes the backed-up `rating100` values back, reverting the library to the exact backup snapshot (restores originals **and** clears mirror-applied ratings). |
 
 **Non-destructive by design:** writes use the **partial** form of `CustomFieldsInput`
@@ -157,20 +159,21 @@ recompute. It's local-only and never committed to git.
 
 ### Reading the scores
 
-Request `custom_fields` in a `findScenes` / `findPerformers` query and sort/rank
-client-side on `restash_score`:
+In Stash v0.32.0 or later, filter scenes or performers by score in the UI:
 
-```graphql
-query {
-  findScenes(filter: { per_page: 50 }) {
-    scenes { id title custom_fields }
-  }
-}
-```
+1. On the **Scenes** or **Performers** page, open the filter dialog (press `f`).
+2. Expand **Custom Fields**, enter `restash_score` as the field, select **is greater than**,
+   and enter `90`.
+3. Select the green check mark to add the condition, and then select **Apply**. To keep the
+   filter, select **Save…** in the same dialog.
 
-Custom fields are **filterable** in the Stash UI too, so you can build saved filters (e.g.
-"fresh discoveries" where `restash_score` ≥ 90). Note: Stash supports custom-field
-*filtering* but not *sorting* in the UI, so sort by score via the API/client.
+Scores are percentile ranks, so `restash_score` greater than 90 is roughly the top 10% of
+your library.
+
+Stash filters by custom field, but it can't *sort* by one. To see results in score order,
+turn on the [rating100 mirror](https://espionage9248.github.io/Restash/usage/#mirroring-to-rating100)
+or sort client-side through the API. For API examples, see
+[Reading the scores](https://espionage9248.github.io/Restash/reading-scores/).
 
 ---
 
@@ -232,6 +235,7 @@ Exposed under **Settings → Plugins → Restash**. Defaults match the spec.
 | Blend manual ratings as a taste prior | `false` | If on, a manual `rating100` nudges the taste model — a performer's rating nudges their affinity, and a **scene's** rating nudges that scene's base score (read-only). With the rating100 mirror on, originals are read from the backup snapshot to avoid a feedback loop. |
 | Also mirror score to rating100 (destructive) | `false` | If on, each entity's score is **also** written to native `rating100` (enables the in-app *Rating, descending* sort). **Overwrites manual ratings** — a backup is auto-created first; revert with **Restore Ratings**. |
 | Exclusion tag name | `[Restash: Exclude]` | Entities with this tag are dropped from scoring entirely; any existing `restash_*` keys on them are removed. |
+| Only score organized scenes | `false` | If on, scenes that aren't marked **Organized** in Stash are dropped from scoring and from the taste model, and any existing `restash_*` keys on them are removed. Use it to leave out scenes that don't have metadata yet. Run **Recompute All** after you change which scenes are organized. |
 
 Operational knobs (batch size, retry/backoff, the subset-first write cap) are tuned for
 safe defaults and set programmatically rather than through the UI.
@@ -256,24 +260,28 @@ The maths stays exactly as implemented; this is just the narration.
   *(0.1.0 detail D11: abandonment requires low completion too, because Stash resets a
   scene's resume position to 0 once it's finished — so resume-position alone would wrongly
   punish fully-watched scenes.)*
-- **Taste model.** Every tag/performer/studio accumulates time-decayed event value,
-  normalised so merely-common tags don't win by ubiquity, then standardised and squashed
-  into roughly −1…+1. A favourited performer gets a fixed bump.
+- **Taste model.** Every tag/performer/studio accumulates time-decayed event value. That is
+  compared with what you'd expect if you picked scenes at random, so a tag that's on
+  everything scores neutral no matter how often you watch it. An affinity stays near neutral
+  until there's enough evidence, and is then squashed into −1…+1. A favourited performer
+  gets a fixed bump.
 - **Scene base.** A blend of top performer affinities, rarer-tag-weighted tag affinities,
   studio affinity, and a quality prior (resolution, a learned duration "sweet spot",
   marker density, organised flag). Scenes you *have* watched blend in their own direct
-  evidence, weighted by how much history they have.
+  evidence, weighted by how much recent history they have.
 - **Freshness.** From days since you last engaged: buried for the first couple of days,
   recovering across the cooldown window, then a rediscovery bonus that peaks months out.
   Never-watched scenes instead get a **novelty** boost that fades over their first month.
   *(0.1.0 detail D13: a scene's own evidence decays on a slower 365-day clock than the
   90-day taste clock, so genuine old favourites actually climb back instead of fading.)*
-- **Satiation.** A category over ~25% of the last week's activity is damped (down to a
-  floor), so a binge quietly rotates the feed toward everything else and recovers within
-  days once you stop.
+- **Satiation.** A performer or tag you like is damped (down to a floor) when it takes up
+  more than ~25% of the last week's activity, so a binge quietly rotates the feed toward
+  everything else and recovers within days once you stop. A single watch in a quiet week
+  doesn't count as a binge.
 - **Serendipity.** A tiny deterministic daily jitter breaks ties (stable all day, different
   tomorrow), and a few low-confidence "wildcards" are promoted into the upper band to keep
-  the model learning.
+  the model learning. Scenes in cooldown are never picked, and a wildcard doesn't raise its
+  performers' scores.
 - **Normalise.** Rank everything and map to 0–100 by percentile (ties share the average
   rank, which is what makes two same-day runs reproducible).
 - **Performers** are scored from their best (shrinkage-adjusted) scenes, their own
@@ -334,6 +342,9 @@ python scripts/check_version.py v0.2.0   # OK when restash.yml says 0.2.0
 
 - **"This Stash build lacks scene custom_fields…" on startup.** Your Stash predates scene
   custom fields. Upgrade to a recent stable build (v0.30+) and re-run.
+- **A scene filter on `restash_score` matches every scene, or none.** Stash v0.31.1 and
+  earlier compare scene custom fields as text. Upgrade to Stash v0.32.0 or later; you don't
+  need to recompute scores.
 - **`ModuleNotFoundError: stashapi`.** `stashapp-tools` isn't installed for the Python
   Stash invokes. Install it there (see *Docker / Alpine notes*).
 - **`python: not found` (Docker/Alpine).** The image exposes `python3` only — install a

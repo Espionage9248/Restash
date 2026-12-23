@@ -145,12 +145,12 @@ def test_stash_io_contains_no_mutations():
 import models as _models
 from datetime import datetime as _dt, timezone as _tz
 
-def _sd(id, has_file=True, tag_ids=None):
+def _sd(id, has_file=True, tag_ids=None, organized=False):
     return _models.SceneData(
         id=id, title="t", play_history=[], o_history=[], play_count=0,
         o_counter=0, play_duration=0.0, resume_time=None, last_played_at=None,
         file_duration=100.0 if has_file else None, height=1080, marker_count=0,
-        organized=False, date=None, created_at=_dt(2026, 1, 1, tzinfo=_tz.utc),
+        organized=organized, date=None, created_at=_dt(2026, 1, 1, tzinfo=_tz.utc),
         rating100=None, tag_ids=tag_ids or [], performer_ids=[], studio_id=None,
         custom_fields={}, has_file=has_file)
 
@@ -174,6 +174,15 @@ def test_filter_excluded_drops_tagged_scenes_and_performers():
     kept_scenes, kept_perf = stash_io.filter_excluded(scenes, performers, "99")
     assert [s.id for s in kept_scenes] == ["keep"]        # excl(tagged) + nofile dropped
     assert [p.id for p in kept_perf] == ["pk"]            # pe(tagged) dropped
+
+def test_filter_excluded_only_organized_drops_unorganized_scenes():
+    scenes = [_sd("org", organized=True), _sd("unorg", organized=False),
+              _sd("org_excl", organized=True, tag_ids=["99"])]
+    performers = [_pd("p1")]
+    kept_scenes, kept_perf = stash_io.filter_excluded(scenes, performers, "99",
+                                                      only_organized=True)
+    assert [s.id for s in kept_scenes] == ["org"]
+    assert [p.id for p in kept_perf] == ["p1"]            # performers have no such flag
 
 def test_filter_excluded_returns_tuple_of_two_lists():
     out = stash_io.filter_excluded([], [], None)

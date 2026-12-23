@@ -10,6 +10,7 @@ _PLUGIN_KEY_MAP = {
     "respectManualRatings": "respect_manual_ratings",
     "mirrorToRating100": "mirror_to_rating100",
     "excludeTagName": "exclude_tag_name",
+    "onlyOrganized": "only_organized",
     "dryRun": "dry_run",
 }
 
@@ -23,6 +24,7 @@ class Settings:
     respect_manual_ratings: bool = False
     mirror_to_rating100: bool = False
     exclude_tag_name: str = "[Restash: Exclude]"
+    only_organized: bool = False
     dry_run: bool = True
     # --- algorithm constants (spec §4 defaults), exposed for tuning ---
     o_event_value: float = 4.0
@@ -38,6 +40,7 @@ class Settings:
     satiation_threshold: float = 0.25
     satiation_floor: float = 0.3
     satiation_window_days: float = 7.0
+    satiation_min_scenes: float = 3.0  # quiet weeks: count this many unrelated scenes too
     jitter_amplitude: float = 0.06
     wildcard_low_conf_max_events: int = 1
     wildcard_band_low: float = 85.0
@@ -72,6 +75,10 @@ class Settings:
     # rediscovery bonus, so old favourites genuinely climb back. Both tunable.
     direct_half_life_days: float = 365.0
     rediscovery_bonus: float = 0.40
+    # D23 (review finding 2026-12-23): affinity compares watches with what chance alone
+    # would give, and stays near neutral until the evidence outweighs this many scenes.
+    # Higher k = slower to form an opinion.
+    affinity_evidence_k: float = 2.0
     # --- write-layer / operational settings (Phase 5) ---
     write_chunk_size: int = 100        # aliased mutations per GraphQL request
     write_max_retries: int = 3         # retries on a failed mutation request

@@ -10,13 +10,14 @@ STATE_FORMAT_VERSION = 1
 # Changing any of these invalidates the cache; refresh recomputes everything else
 # (freshness / novelty / jitter / wildcards), so those settings are NOT listed here.
 BASE_AFFECTING_FIELDS = (
+    "only_organized",
     "taste_half_life_days", "o_event_value", "play_event_value",
     "abandonment_penalty", "completion_floor", "abandonment_completion_max",
     "direct_scale", "direct_half_life_days", "confidence_events",
     "ingredient_w_perf", "ingredient_w_tag", "ingredient_w_studio",
     "ingredient_w_quality", "satiation_threshold", "satiation_floor",
-    "satiation_window_days", "respect_manual_ratings", "favorite_affinity_bonus",
-    "perf_scenes_shrinkage_k", "scene_rating_weight",
+    "satiation_window_days", "satiation_min_scenes", "respect_manual_ratings",
+    "favorite_affinity_bonus", "perf_scenes_shrinkage_k", "scene_rating_weight", "affinity_evidence_k",
 )
 
 

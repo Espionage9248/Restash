@@ -158,10 +158,11 @@ def cooldown_curve():
             performer_ids=["p0"], studio_id=None, custom_fields={}, has_file=True)
         comp = algorithm.scene_base(s, aff, {}, None, None, cfg, NOW)
         f = algorithm.freshness(days, cfg)
-        final = comp["base"] + f * abs(comp["base"]) * cfg.fresh_weight
+        final, _ = algorithm.finalize_from_base("x", comp["base"], 2, NOW - timedelta(days=days),
+                                                NOW, NOW, "", Settings(jitter_amplitude=0.0))
         print(f"{days:>9} {comp['base']:>7.3f} {f:>7.3f} {final:>7.3f}")
     print("  base = strength of (decaying) evidence; fresh = cooldown→rediscovery curve;")
-    print("  final = base + fresh*|base|. If 'final' doesn't recover at high days, the")
+    print("  final = base after cooldown/rediscovery. If 'final' doesn't recover at high days, the")
     print("  90-day taste-decay is eroding rediscovery faster than the curve restores it.")
 
 

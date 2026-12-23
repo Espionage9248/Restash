@@ -130,20 +130,54 @@ def test_to_restash_score_floor_and_round():
     assert alg.to_restash_score(1.0) == 100
     assert alg.to_restash_score(0.874) == 87
 
-def test_affinity_exposure_normalization_favors_rarer():
-    # tag A appears on 2 scenes, tag B on 8; equal total decayed value per appearance.
-    # exposure denom log2(2+count) penalizes the common tag's raw affinity.
-    raw = alg.affinity_raw({"A": 8.0, "B": 8.0}, {"A": 2, "B": 8})
-    assert raw["A"] > raw["B"]
+def test_affinity_lift_is_neutral_when_watches_match_chance():
+    # Half the library is watched. "common" (1000 scenes) and "rare" (10) are both
+    # watched at exactly that rate, so popularity alone must not earn any affinity.
+    lift = alg.affinity_lift({"common": 500.0, "rare": 5.0}, {"common": 1000, "rare": 10},
+                             typical_value=1.0, watch_rate=0.5, k=2.0)
+    assert math.isclose(lift["common"], 0.0, abs_tol=1e-9)
+    assert math.isclose(lift["rare"], 0.0, abs_tol=1e-9)
 
-def test_zscore_tanh_normalizes_and_squashes_into_unit_range():
-    out = alg.normalize_affinities({"A": 10.0, "B": 0.0, "C": -10.0})
-    assert all(-1.0 <= v <= 1.0 for v in out.values())
-    assert out["A"] > out["B"] > out["C"]
+def test_affinity_lift_prefers_a_loved_rare_tag_over_a_ubiquitous_one():
+    # "rare" is watched on every one of its scenes; "common" merely has more watches.
+    lift = alg.affinity_lift({"common": 50.0, "rare": 8.0}, {"common": 1000, "rare": 8},
+                             typical_value=1.0, watch_rate=0.05, k=2.0)
+    assert lift["rare"] > 1.0 > lift["common"]
 
-def test_zscore_zero_variance_falls_back_to_neutral():
-    out = alg.normalize_affinities({"A": 5.0, "B": 5.0, "C": 5.0})
-    assert out == {"A": 0.0, "B": 0.0, "C": 0.0}
+def test_affinity_lift_grows_with_evidence():
+    # Every scene watched in all three cases; only the number of scenes differs.
+    lift = alg.affinity_lift({"one": 1.0, "three": 3.0, "ten": 10.0},
+                             {"one": 1, "three": 3, "ten": 10},
+                             typical_value=1.0, watch_rate=0.01, k=2.0)
+    assert 0.0 < math.tanh(lift["one"]) < 0.6      # one watch is a hint, not a verdict
+    assert lift["one"] < lift["three"] < lift["ten"]
+
+def test_affinity_lift_unwatched_is_near_neutral_until_a_watch_was_expected():
+    lift = alg.affinity_lift({"small": 0.0, "huge": 0.0},
+                             {"small": 15, "huge": 3000},
+                             typical_value=1.0, watch_rate=0.0025, k=2.0)
+    assert -0.1 < lift["small"] < 0.0
+    assert lift["huge"] < -1.0
+
+def test_affinity_lift_without_positive_history_is_neutral():
+    assert alg.affinity_lift({"a": 0.0}, {"a": 5}, typical_value=0.0, watch_rate=0.0, k=2.0) == {"a": 0.0}
+    assert alg.affinity_lift({"a": -1.0}, {"a": 5}, typical_value=-1.0, watch_rate=0.2, k=2.0) == {"a": 0.0}
+
+def test_affinity_lift_survives_heavy_abandonment():
+    lift = alg.affinity_lift({"bad": -50.0, "good": 100.0}, {"bad": 100, "good": 100},
+                             typical_value=1.0, watch_rate=0.5, k=2.0)
+    assert math.tanh(lift["bad"]) < -0.9 and lift["good"] > 0.0
+
+def test_build_affinities_ignores_ubiquity():
+    # Tag "all" is on every scene, so it says nothing about taste; "fav" is on 10
+    # scenes and all 10 are watched.
+    cfg = Settings()
+    watched = [_scene(id=f"w{i}", o_history=[days_ago(40)], o_counter=1,
+                      tag_ids=["all", "fav"], performer_ids=["p1"]) for i in range(10)]
+    rest = [_scene(id=f"r{i}", tag_ids=["all"], performer_ids=["p2"]) for i in range(290)]
+    aff = alg.build_affinities(watched + rest, NOW, cfg, favorites=set(), ratings={})
+    assert aff["tags"]["fav"] > 0.9
+    assert math.isclose(aff["tags"]["all"], 0.0, abs_tol=1e-9)
 
 def test_performer_favorite_bonus_and_rating_blend():
     base = {"p1": 0.0}
@@ -162,7 +196,7 @@ def test_satiation_multiplier_thresholds():
     assert alg.satiation_multiplier(1.0, cfg) == 0.3      # total binge floored at 0.3
 
 def test_trailing_shares_sum_to_one_over_window():
-    cfg = Settings()
+    cfg = Settings(satiation_min_scenes=0.0)
     s1 = _scene(id="s1", o_history=[days_ago(1)], o_counter=1, performer_ids=["p1"])
     s2 = _scene(id="s2", o_history=[days_ago(2)], o_counter=1, performer_ids=["p2"])
     shares = alg.trailing_category_shares([s1, s2], NOW, cfg, attr="performer_ids")
@@ -171,13 +205,36 @@ def test_trailing_shares_sum_to_one_over_window():
 
 def test_apply_satiation_damps_only_overexposed_categories():
     cfg = Settings()
-    # p is binged this week (share 1.0 → ×0.3); q has no recent activity (×1.0)
+    # p is binged this week (→ ×0.3); q has no recent activity (×1.0)
     binge = [_scene(id=f"b{i}", o_history=[days_ago(1)], o_counter=1,
-                    performer_ids=["p"]) for i in range(4)]
+                    performer_ids=["p"]) for i in range(12)]
     out = alg.apply_satiation({"performers": {"p": 0.8, "q": 0.8}, "tags": {}},
                               binge, NOW, cfg)
     assert math.isclose(out["performers"]["p"], 0.8 * 0.3)   # damped to floor
     assert out["performers"]["q"] == 0.8                     # untouched
+
+def test_satiation_needs_a_binge_not_a_single_watch():
+    cfg = Settings()
+    def damped(n):
+        week = [_scene(id=f"b{i}", o_history=[days_ago(1)], o_counter=1,
+                       performer_ids=["p"]) for i in range(n)]
+        return alg.apply_satiation({"performers": {"p": 1.0}, "tags": {}}, week, NOW,
+                                   cfg)["performers"]["p"]
+    assert damped(1) == 1.0                               # one watch is not a binge
+    assert 1.0 > damped(3) > damped(6) > damped(12)       # and it builds up gradually
+    assert damped(12) == cfg.satiation_floor
+
+def test_satiation_never_raises_a_disliked_category():
+    week = [_scene(id=f"b{i}", o_history=[days_ago(1)], o_counter=1, tag_ids=["bad"])
+            for i in range(12)]
+    out = alg.apply_satiation({"performers": {}, "tags": {"bad": -0.6}}, week, NOW, Settings())
+    assert out["tags"]["bad"] == -0.6
+
+def test_duration_sweet_spot_keeps_a_usable_width_when_durations_match():
+    # Three loved scenes of the same length: a 5%-longer one is still near the sweet spot.
+    loved = [_scene(id=f"d{i}", o_counter=1, file_duration=1800.0) for i in range(3)]
+    median, scale = alg.duration_sweet_spot(loved)
+    assert median == 1800.0 and scale == pytest.approx(180.0)
 
 def test_quality_prior_in_unit_range_and_rewards_resolution():
     cfg = Settings()
@@ -264,6 +321,35 @@ def test_wildcards_promote_low_confidence_midpack():
            {s.id for s in again.values() if s.wildcard}
 
 
+def test_wildcards_never_promote_scenes_in_cooldown():
+    # 20 scenes played once yesterday sit in the low-confidence, mid-pack pool, but
+    # they are in cooldown, so no daily seed may lift them into the wildcard band.
+    cfg = Settings(wildcard_percent=100.0)
+    scenes = [_scene(id=f"r{i}", play_history=[days_ago(1)], play_count=1,
+                     play_duration=100.0) for i in range(20)]
+    scenes += [_scene(id=f"n{i}", created_at=days_ago(i * 5 + 1)) for i in range(20)]
+    scenes += [_scene(id=f"lo{i}", play_history=[days_ago(1)], play_count=1,
+                      play_duration=10.0, height=360) for i in range(20)]
+    scores = alg.score_scenes(scenes, cfg, NOW, "2026-06-05")
+    wild = {s.id for s in scores.values() if s.wildcard}
+    assert wild and all(sid.startswith("n") for sid in wild)
+
+def test_wildcard_promotion_does_not_lift_performers():
+    cfg = Settings()
+    scenes = [_scene(id=f"s{i}", performer_ids=[f"p{i}"]) for i in range(3)]
+    performers = [_perf(id=f"p{i}", scene_count=1) for i in range(3)]
+    aff = {"performers": {}, "tags": {}, "studios": {}}
+    def scored(wild):
+        out = {f"s{i}": models.SceneScore(id=f"s{i}", raw=0.0, restash_score=50,
+                                          percentile=0.5, n_events=0, wildcard=False,
+                                          components={}) for i in range(3)}
+        if wild:
+            out["s1"].restash_score, out["s1"].wildcard = 93, True
+        return alg.score_performers(performers, scenes, out, aff, cfg, NOW)
+    assert ({k: p.restash_score for k, p in scored(True).items()}
+            == {k: p.restash_score for k, p in scored(False).items()})
+
+
 def test_last_engagement_uses_last_played_at_when_newer_than_play_history():
     cfg = Settings()
     # play_history is stale (40d) but last_played_at is recent (1d): anchor must be 1d.
@@ -284,7 +370,7 @@ def _perf(**kw):
 def test_score_performers_ranks_and_uses_best_scenes():
     cfg = Settings()
     scenes = [
-        _scene(id="s1", o_history=[days_ago(2)] * 3, o_counter=3, performer_ids=["good"]),
+        _scene(id="s1", o_history=[days_ago(40)] * 3, o_counter=3, performer_ids=["good"]),
         _scene(id="s2", performer_ids=["meh"], created_at=days_ago(900)),
     ]
     scene_scores = alg.score_scenes(scenes, cfg, NOW, "2026-06-05")
@@ -293,6 +379,18 @@ def test_score_performers_ranks_and_uses_best_scenes():
     ps = alg.score_performers(performers, scenes, scene_scores, aff, cfg, NOW)
     assert ps["good"].restash_score >= ps["meh"].restash_score
     assert all(1 <= p.restash_score <= 100 for p in ps.values())
+
+def test_performer_fresh_and_novelty_terms_span_zero_to_one():
+    # D1: every performer sub-term is on [0,1] before weighting.
+    cfg = Settings()
+    scenes = [_scene(id="new", performer_ids=["new"], created_at=NOW),
+              _scene(id="old", performer_ids=["old"], created_at=days_ago(2000))]
+    ss = alg.score_scenes(scenes, cfg, NOW, "2026-06-05")
+    aff = {"performers": {"new": 1.0, "old": 1.0}, "tags": {}, "studios": {}}
+    ps = alg.score_performers([_perf(id="new"), _perf(id="old")], scenes, ss, aff, cfg, NOW)
+    assert ps["old"].components["fresh"] == pytest.approx(1.0)      # full rediscovery
+    assert ps["new"].components["novelty"] == pytest.approx(1.0)    # added today
+    assert ps["old"].components["novelty"] == pytest.approx(0.0, abs=1e-6)
 
 def test_favorite_floor_at_60th_percentile():
     cfg = Settings()
@@ -415,6 +513,21 @@ def test_direct_half_life_decoupled_from_taste():
                                   Settings(direct_half_life_days=90.0), NOW)["direct"]
     assert long_direct > short_direct
 
+def test_confidence_fades_so_an_old_favorite_falls_back_to_its_ingredients():
+    # Same cast, same love, years ago: the evidence has faded, so the scene should sit
+    # near what its ingredients say, not below a never-watched scene with the same cast.
+    cfg = Settings()
+    aff = {"performers": {"p1": 0.95}, "tags": {}, "studios": {}}
+    def base(years):
+        ago = [days_ago(365 * years + i) for i in range(5)] if years is not None else []
+        s = _scene(id="x", play_history=ago, play_count=len(ago), o_history=ago[:3],
+                   o_counter=len(ago[:3]), play_duration=100.0 * len(ago), performer_ids=["p1"])
+        return alg.scene_base(s, aff, {}, None, None, cfg, NOW)
+    assert base(0.1)["confidence"] == 1.0
+    assert base(4)["confidence"] < 0.2
+    assert base(4)["base"] > 0.8 * base(None)["base"]
+    assert base(4)["n_events"] == 8                       # still counts as watched
+
 def test_rediscovery_resurfaces_old_favorite_above_post_cooldown_level():
     # D13: with the default tuning, a loved scene is buried right after watching,
     # recovers by the cooldown end, and climbs ABOVE that level months later.
@@ -426,8 +539,8 @@ def test_rediscovery_resurfaces_old_favorite_above_post_cooldown_level():
                    play_count=1, o_counter=1, play_duration=1500.0, resume_time=1400.0,
                    file_duration=1500.0, performer_ids=["p1"])
         comp = alg.scene_base(s, aff, {}, None, None, cfg, NOW)
-        f = alg.freshness(days, cfg)
-        return comp["base"] + f * abs(comp["base"]) * cfg.fresh_weight
+        return alg.finalize_from_base("x", comp["base"], 2, days_ago(days), NOW, NOW,
+                                      "seed", cfg)[0]
 
     just, post_cooldown, rediscovery = final_at(0), final_at(21), final_at(150)
     assert just < post_cooldown          # buried right after watching
@@ -459,6 +572,20 @@ def test_finalize_from_base_freshness_branch_for_watched():
         now=now, date_seed="2026-06-08", cfg=Settings())
     assert extra["fresh"] == -0.9          # just-watched
     assert extra["novelty"] == 0.0
+
+
+def test_cooldown_buries_a_loved_scene_below_disliked_unwatched_ones():
+    # Cooldown must work wherever the rest of the library sits: with most unwatched
+    # scenes below 0, shrinking a loved scene toward 0 would leave it near the top.
+    cfg = Settings(jitter_amplitude=0.0)
+    def final(base, days=None):
+        last = None if days is None else days_ago(days)
+        return alg.finalize_from_base("x", base, 0 if days is None else 4, last,
+                                      days_ago(900), NOW, "seed", cfg)[0]
+    assert final(0.9, days=1) < final(-0.6)               # buried
+    assert final(0.9, days=1) < final(0.9, days=7) < final(0.9, days=14) < final(0.9, days=21)
+    assert final(0.9, days=21) == pytest.approx(0.9)      # fully recovered
+    assert final(0.9, days=180) == pytest.approx(0.9 * 1.4)   # rediscovery unchanged
 
 
 def test_finalize_watched_since_overrides_zero_events():
