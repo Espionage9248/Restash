@@ -65,8 +65,9 @@ setting is enabled — off by default, and reversible via **Backup/Restore Ratin
 
 - **Stash** with scene + performer `custom_fields` support. Performer custom fields landed in v0.28;
   scene custom fields and `CustomFieldsInput.remove` are in recent stable (v0.30+). Restash probes
-  the schema on startup and fails with a clear message if your build is too old. Developed and
-  validated against **Stash v0.31.1**.
+  the schema on startup and fails with a clear message if your build is too old.
+- **Stash v0.32.0 or later is recommended.** Scoring works on earlier versions, but filtering
+  *scenes* by score in the Stash UI needs v0.32.0. Tested with **Stash v0.32.1**.
 - **Python 3.11+** available to the Stash host (this is what runs the plugin).
 - **[`stashapp-tools`](https://pypi.org/project/stashapp-tools/)** (`stashapi`) ≥ 0.2.58, installed
   for that same Python.

@@ -65,7 +65,9 @@ custom fields are preserved):
 - **Stash** with scene + performer `custom_fields` support. Performer custom fields landed
   in v0.28; scene custom fields and `CustomFieldsInput.remove` are in recent stable
   (v0.30+). Restash probes the schema on startup and fails with a clear message if your
-  build is too old. Developed and validated against **Stash v0.31.1**.
+  build is too old.
+- **Stash v0.32.0 or later is recommended.** Scoring works on earlier versions, but
+  filtering *scenes* by score in the Stash UI needs v0.32.0. Tested with **Stash v0.32.1**.
 - **Python 3.11+** available to the Stash host (this is what runs the plugin).
 - **[`stashapp-tools`](https://pypi.org/project/stashapp-tools/)** (`stashapi`) ≥ 0.2.58,
   installed for that same Python.
@@ -157,20 +159,21 @@ recompute. It's local-only and never committed to git.
 
 ### Reading the scores
 
-Request `custom_fields` in a `findScenes` / `findPerformers` query and sort/rank
-client-side on `restash_score`:
+In Stash v0.32.0 or later, filter scenes or performers by score in the UI:
 
-```graphql
-query {
-  findScenes(filter: { per_page: 50 }) {
-    scenes { id title custom_fields }
-  }
-}
-```
+1. On the **Scenes** or **Performers** page, open the filter dialog (press `f`).
+2. Expand **Custom Fields**, enter `restash_score` as the field, select **is greater than**,
+   and enter `90`.
+3. Select the green check mark to add the condition, and then select **Apply**. To keep the
+   filter, select **Save…** in the same dialog.
 
-Custom fields are **filterable** in the Stash UI too, so you can build saved filters (e.g.
-"fresh discoveries" where `restash_score` ≥ 90). Note: Stash supports custom-field
-*filtering* but not *sorting* in the UI, so sort by score via the API/client.
+Scores are percentile ranks, so `restash_score` greater than 90 is roughly the top 10% of
+your library.
+
+Stash filters by custom field, but it can't *sort* by one. To see results in score order,
+turn on the [rating100 mirror](https://espionage9248.github.io/Restash/usage/#mirroring-to-rating100)
+or sort client-side through the API. For API examples, see
+[Reading the scores](https://espionage9248.github.io/Restash/reading-scores/).
 
 ---
 
@@ -334,6 +337,9 @@ python scripts/check_version.py v0.2.0   # OK when restash.yml says 0.2.0
 
 - **"This Stash build lacks scene custom_fields…" on startup.** Your Stash predates scene
   custom fields. Upgrade to a recent stable build (v0.30+) and re-run.
+- **A scene filter on `restash_score` matches every scene, or none.** Stash v0.31.1 and
+  earlier compare scene custom fields as text. Upgrade to Stash v0.32.0 or later; you don't
+  need to recompute scores.
 - **`ModuleNotFoundError: stashapi`.** `stashapp-tools` isn't installed for the Python
   Stash invokes. Install it there (see *Docker / Alpine notes*).
 - **`python: not found` (Docker/Alpine).** The image exposes `python3` only — install a

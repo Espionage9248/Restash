@@ -10,7 +10,7 @@ Exposed under **Settings → Plugins → Restash**. Defaults match the spec.
 | Wildcard % | `2.0` | Share of the library promoted as low-confidence "wildcards" each day. |
 | Blend manual ratings as a taste prior | `false` | If on, a manual `rating100` nudges the taste model — a performer's rating nudges their affinity, and a **scene's** rating nudges that scene's base score (read-only). With the rating100 mirror on, originals are read from the backup snapshot to avoid a feedback loop. |
 | Also mirror score to rating100 (destructive) | `false` | If on, each entity's score is **also** written to native `rating100` (enables the in-app *Rating, descending* sort). **Overwrites manual ratings** — a backup is auto-created first; revert with **Restore Ratings**. |
-| Exclusion tag name | `[Restash: Exclude]` | Entities with this tag are dropped from scoring entirely; any existing `restash_*` keys on them are removed. |
+| Exclusion tag name | `[Restash: Exclude]` | Entities with this tag are dropped from scoring entirely; any existing `restash_*` keys on them are removed. Run **Recompute All** after you tag a scene: Quick Refresh doesn't read scene tags, so it keeps scoring the scene until then. |
 
 Operational knobs (batch size, retry/backoff, the subset-first write cap) are tuned for safe
 defaults and set programmatically rather than through the UI.
