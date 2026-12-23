@@ -16,8 +16,8 @@ BASE_AFFECTING_FIELDS = (
     "direct_scale", "direct_half_life_days", "confidence_events",
     "ingredient_w_perf", "ingredient_w_tag", "ingredient_w_studio",
     "ingredient_w_quality", "satiation_threshold", "satiation_floor",
-    "satiation_window_days", "respect_manual_ratings", "favorite_affinity_bonus",
-    "perf_scenes_shrinkage_k", "scene_rating_weight", "affinity_evidence_k",
+    "satiation_window_days", "satiation_min_scenes", "respect_manual_ratings",
+    "favorite_affinity_bonus", "perf_scenes_shrinkage_k", "scene_rating_weight", "affinity_evidence_k",
 )
 
 

@@ -196,7 +196,7 @@ def test_satiation_multiplier_thresholds():
     assert alg.satiation_multiplier(1.0, cfg) == 0.3      # total binge floored at 0.3
 
 def test_trailing_shares_sum_to_one_over_window():
-    cfg = Settings()
+    cfg = Settings(satiation_min_scenes=0.0)
     s1 = _scene(id="s1", o_history=[days_ago(1)], o_counter=1, performer_ids=["p1"])
     s2 = _scene(id="s2", o_history=[days_ago(2)], o_counter=1, performer_ids=["p2"])
     shares = alg.trailing_category_shares([s1, s2], NOW, cfg, attr="performer_ids")
@@ -205,13 +205,30 @@ def test_trailing_shares_sum_to_one_over_window():
 
 def test_apply_satiation_damps_only_overexposed_categories():
     cfg = Settings()
-    # p is binged this week (share 1.0 → ×0.3); q has no recent activity (×1.0)
+    # p is binged this week (→ ×0.3); q has no recent activity (×1.0)
     binge = [_scene(id=f"b{i}", o_history=[days_ago(1)], o_counter=1,
-                    performer_ids=["p"]) for i in range(4)]
+                    performer_ids=["p"]) for i in range(12)]
     out = alg.apply_satiation({"performers": {"p": 0.8, "q": 0.8}, "tags": {}},
                               binge, NOW, cfg)
     assert math.isclose(out["performers"]["p"], 0.8 * 0.3)   # damped to floor
     assert out["performers"]["q"] == 0.8                     # untouched
+
+def test_satiation_needs_a_binge_not_a_single_watch():
+    cfg = Settings()
+    def damped(n):
+        week = [_scene(id=f"b{i}", o_history=[days_ago(1)], o_counter=1,
+                       performer_ids=["p"]) for i in range(n)]
+        return alg.apply_satiation({"performers": {"p": 1.0}, "tags": {}}, week, NOW,
+                                   cfg)["performers"]["p"]
+    assert damped(1) == 1.0                               # one watch is not a binge
+    assert 1.0 > damped(3) > damped(6) > damped(12)       # and it builds up gradually
+    assert damped(12) == cfg.satiation_floor
+
+def test_satiation_never_raises_a_disliked_category():
+    week = [_scene(id=f"b{i}", o_history=[days_ago(1)], o_counter=1, tag_ids=["bad"])
+            for i in range(12)]
+    out = alg.apply_satiation({"performers": {}, "tags": {"bad": -0.6}}, week, NOW, Settings())
+    assert out["tags"]["bad"] == -0.6
 
 def test_quality_prior_in_unit_range_and_rewards_resolution():
     cfg = Settings()

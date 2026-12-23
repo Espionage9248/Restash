@@ -170,10 +170,12 @@ def satiation_multiplier(share: float, cfg: Settings) -> float:
 def trailing_category_shares(scenes: list[models.SceneData], now: datetime,
                              cfg: Settings, attr: str) -> dict[str, float]:
     """Share of total (undecayed, positive) event value over the trailing window,
-    per category id found in scene.<attr> (a list of ids)."""
+    per category id found in scene.<attr> (a list of ids). The total is padded with
+    `satiation_min_scenes` average scenes, so one watch in a quiet week isn't a binge."""
     window = cfg.satiation_window_days
     per_cat: dict[str, float] = {}
     total = 0.0
+    n_recent = 0
     for scene in scenes:
         recent_value = sum(
             e.value for e in extract_events(scene, cfg)
@@ -182,23 +184,27 @@ def trailing_category_shares(scenes: list[models.SceneData], now: datetime,
         if recent_value <= 0:
             continue
         total += recent_value
+        n_recent += 1
         for cat_id in getattr(scene, attr):
             per_cat[cat_id] = per_cat.get(cat_id, 0.0) + recent_value
     if total <= 0:
         return {}
+    total *= 1.0 + cfg.satiation_min_scenes / n_recent
     return {k: v / total for k, v in per_cat.items()}
 
 
 def apply_satiation(affinities: dict[str, dict], scenes: list[models.SceneData],
                     now: datetime, cfg: Settings) -> dict[str, dict]:
-    """D2: multiply each performer/tag affinity by its trailing-window satiation
-    multiplier (mutates and returns `affinities`)."""
+    """D2: multiply each liked performer/tag affinity by its trailing-window satiation
+    multiplier (mutates and returns `affinities`). Negative ones are left alone: damping
+    them would raise them."""
     for cls, attr in (("performers", "performer_ids"), ("tags", "tag_ids")):
         if cls not in affinities:
             continue
         shares = trailing_category_shares(scenes, now, cfg, attr)
-        for key in affinities[cls]:
-            affinities[cls][key] *= satiation_multiplier(shares.get(key, 0.0), cfg)
+        for key, value in affinities[cls].items():
+            if value > 0:
+                affinities[cls][key] = value * satiation_multiplier(shares.get(key, 0.0), cfg)
     return affinities
 
 
