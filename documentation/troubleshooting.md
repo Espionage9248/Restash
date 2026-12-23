@@ -6,14 +6,17 @@
   compare scene custom fields as text, so *is less than* matches everything, and *is greater than*
   and *is between* match nothing. [Stash v0.32.0 fixes this](https://github.com/stashapp/stash/pull/7040).
   Upgrade Stash; you don't need to recompute scores. Performer filters aren't affected.
+- **The Fresh page is missing or shows no scenes.** If **Fresh** isn't in the navigation menu, reload
+  the browser page. If the page is empty, check that Stash is v0.32.0 or later, run **Recompute All**,
+  and try a lower minimum score.
 - **`ModuleNotFoundError: stashapi`.** `stashapp-tools` isn't installed for the Python Stash invokes.
   Install it there (see [Docker / Alpine notes](install.md#docker-alpine-notes)).
 - **`python: not found` (Docker/Alpine).** The image exposes `python3` only — install a `python` shim
   or change `exec:` in `restash.yml` to `python3`.
 - **GraphQL content-type / transport errors after a Stash upgrade.** v0.29 changed the GraphQL
   response content-type; this is handled by `stashapp-tools`, so keep it updated.
-- **A task seems to do nothing.** The plugin is task-only and registers no update hooks (deliberate,
-  to avoid self-triggering loops). Check **Settings → Logs**; `Recompute All` logs how many entities
+- **A task seems to do nothing.** Scores change only when you run a task, because the plugin
+  registers no update hooks (deliberate, to avoid self-triggering loops). Check **Settings → Logs**; `Recompute All` logs how many entities
   it wrote/skipped, and reports a non-zero exit if the server rejected any update.
 - **Scores didn't change on a re-run.** Expected — `Recompute All` skips entities whose score is
   unchanged. See the [determinism note](how-it-works.md#a-note-on-determinism).

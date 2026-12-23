@@ -13,8 +13,9 @@ exists if you want it (see [Mirroring to rating100](usage.md#mirroring-to-rating
 !!! info "Status — 0.5.0"
     The scoring engine, the write path (`Recompute All`, `Clear Restash Data`), and
     `Quick Refresh` (a fast daily re-score from a cached taste model) are complete and validated
-    end-to-end against a real ~5,900-scene library. The optional `rating100` mirror (with
-    **Backup/Restore Ratings**) and the manual-rating taste prior are now available.
+    end-to-end against a real ~5,900-scene library. The Fresh page shows scenes in score order. The
+    `rating100` mirror (with **Backup/Restore Ratings**) and the manual-rating taste prior are
+    optional.
 
 ## What it does
 

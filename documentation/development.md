@@ -5,7 +5,7 @@ The repo root is a small Python project; the installable plugin is the `restash/
 ```bash
 python -m venv .venv && . .venv/bin/activate
 pip install stashapp-tools pytest
-pytest                      # 120+ offline unit tests, no Stash needed
+pytest                      # offline unit tests, no Stash needed
 ```
 
 `restash/tools/run_local.py` runs a task locally by feeding `restash.py` the same stdin JSON Stash

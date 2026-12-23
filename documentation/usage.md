@@ -82,5 +82,5 @@ Settings. The workflow:
 holding the affinity model and each scene's pre-freshness base. **Quick Refresh** reads it to skip
 the expensive affinity rebuild and history read. It's a pure speed cache: the authoritative scores
 live in `custom_fields`, and the file is fully regenerable — delete it (or change a scoring setting)
-and the next Quick Refresh self-heals by running a full recompute. It's local-only and never
-committed to git.
+and the next Quick Refresh self-heals by running a full recompute. The same happens after some
+Restash updates. The file is local-only and never committed to git.

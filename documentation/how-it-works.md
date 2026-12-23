@@ -17,11 +17,13 @@ the narration.
   affinity, and a quality prior (resolution, a learned duration "sweet spot", marker density,
   organised flag). Scenes you *have* watched blend in their own direct evidence, weighted by how much
   recent history they have.
-- **Freshness.** From days since you last engaged: buried for the first couple of days, recovering
-  across the cooldown window, then a rediscovery bonus that peaks months out. Never-watched scenes
-  instead get a **novelty** boost that fades over their first month.
+- **Freshness.** From days since you last engaged. For the first two days, even a scene you love
+  drops to around the bottom of the list. It recovers across the cooldown window (21 days by
+  default), and then gets a rediscovery bonus that peaks at about six months. Never-watched scenes
+  instead get a **novelty** boost that halves every 30 days after they're added.
   *(0.1.0 detail D13: a scene's own evidence decays on a slower 365-day clock than the 90-day taste
-  clock, so genuine old favourites actually climb back instead of fading.)*
+  clock, so genuine old favourites actually climb back instead of fading. As that evidence ages, the
+  scene's score leans on its performers, tags, and studio again.)*
 - **Satiation.** A performer or tag you like is damped (down to a floor) when it takes up more than
   ~25% of the last week's activity, so a binge quietly rotates the feed toward everything else and
   recovers within days once you stop. A single watch in a quiet week doesn't count as a binge.
